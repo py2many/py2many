@@ -12,9 +12,7 @@ def get_id(var):
         return var.id
     elif isinstance(var, ast.arg):
         return var.arg
-    elif isinstance(var, ast.FunctionDef):
-        return var.name
-    elif isinstance(var, ast.ClassDef):
+    elif isinstance(var, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
         return var.name
     elif isinstance(var, ast.Attribute):
         value_id = get_id(var.value)
