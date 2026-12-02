@@ -58,6 +58,20 @@ def prove(fn):
     assert all(fn(*combo) for combo in product((True, False), repeat=n))
 
 
+def DependentType(base_type, predicate):
+    """Dependent type marker for py2many (#804).
+
+    At runtime returns ``base_type`` so type annotations remain valid Python::
+
+        from py2many.spec import DependentType
+
+        Uid = DependentType(int, lambda x: x > 0 and x < 1000)
+
+    The Lean backend transpiles this to ``def Uid := { x : Nat // x > 0 ∧ x < 1000 }``.
+    """
+    return base_type
+
+
 # ── CHECKER namespace (preferred API) ─────────────────────────
 
 

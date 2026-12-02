@@ -205,6 +205,9 @@ class LeanTranspiler(CLikeTranspiler):
         # Counter for named if-branch hypotheses (if h1 : ...); reset per
         # function in visit_FunctionDef.
         self._hyp_count = 0
+        # Nesting depth inside `if` branches so dependent-type proofs know when
+        # branch hypotheses are in scope.
+        self._branch_depth = 0
         # Structs that derived an Inhabited instance (source order); later
         # structs with fields of these types can derive one too.
         self._inhabited_structs: set = set()
@@ -217,10 +220,12 @@ class LeanTranspiler(CLikeTranspiler):
         # Invariant field names of the class whose method is currently being
         # emitted; used to discharge constructor proof obligations (#805).
         self._self_invariants: List[str] = []
-        # Names of module-level dependent types (#804) and the local variables
-        # bound to such a type, so their uses can unwrap the subtype via ``.val``.
+        # Names of module-level dependent types (#804), variables bound to them
+        # (var_name -> dep_type_name), and class fields with dependent types
+        # (class_name -> {field_name: dep_type_name}).
         self._dependent_type_names: set = set()
-        self._dependent_vars: set = set()
+        self._dependent_var_types: dict = {}
+        self._class_field_dep_types: dict = {}
         # Method names that carry an ``smt_pre`` precondition (#805); calls to
         # them must supply a proof argument.
         self._precondition_methods: set = set()
@@ -249,13 +254,20 @@ class LeanTranspiler(CLikeTranspiler):
         """
         if not type_str or "Union[" not in type_str:
             return type_str
-        members = {
+        ordered = [
             self._map_type(tok)
             for tok in re.findall(r"[A-Za-z_][A-Za-z0-9_]*", type_str)
             if tok != "Union"
-        }
+        ]
+        members = list(dict.fromkeys(ordered))
         if len(members) == 1:
-            return members.pop()
+            return members[0]
+        # When a dependent type is unioned with its base type (e.g.
+        # ``def get_uid(u: Uid) -> int: return u`` or
+        # ``def make_uid() -> Uid: return 42``), the first token is the
+        # function's declared return annotation; preserve it.
+        if any(m in self._dependent_type_names for m in members):
+            return members[0]
         return max(members, key=lambda t: LEAN_WIDTH_RANK.get(t, 0))
 
     def _int_return_funcs_or_empty(self) -> set:
@@ -485,10 +497,12 @@ class LeanTranspiler(CLikeTranspiler):
         # Save and restore _bound_vars per function scope
         saved_bound = self._bound_vars.copy()
         self._bound_vars = set()
-        saved_dep = self._dependent_vars.copy()
-        self._dependent_vars = set()
+        saved_dep = self._dependent_var_types.copy()
+        self._dependent_var_types = saved_dep.copy()
         saved_int_params = self._int_params
         self._int_params = set()
+        saved_branch_depth = self._branch_depth
+        self._branch_depth = 0
         self._hyp_count = 0
 
         # Check for @theorem and @by decorators
@@ -516,8 +530,9 @@ class LeanTranspiler(CLikeTranspiler):
             if not body.strip():
                 body = self.indent("pure ()", level=node.level + 1)
             self._bound_vars = saved_bound
-            self._dependent_vars = saved_dep
+            self._dependent_var_types = saved_dep
             self._int_params = saved_int_params
+            self._branch_depth = saved_branch_depth
             return self.indent(
                 f"def {signature} : IO Unit := do\n{body}\n", level=node.level
             )
@@ -532,6 +547,10 @@ class LeanTranspiler(CLikeTranspiler):
             args_list.append(f"({arg} : {typename})")
             if typename == "Int":
                 self._int_params.add(arg)
+            if typename in self._dependent_type_names:
+                self._dependent_var_types[arg] = typename
+            else:
+                self._dependent_var_types.pop(arg, None)
         args_str = (" " + " ".join(args_list)) if args_list else ""
 
         # For methods, add the self parameter with the class type
@@ -585,6 +604,34 @@ class LeanTranspiler(CLikeTranspiler):
                     continue
                 else:
                     stack.extend(ast.iter_child_nodes(stmt))
+
+        # Dependent return type (#804): when the declared return type is a
+        # dependent subtype (e.g. ``def make_uid() -> Uid``), tag every return
+        # in this function so visit_Return lifts returned values into the subtype.
+        dep_return_type = None
+        if not post and node.returns:
+            candidate_ret = self._collapse_union(
+                self._typename_from_annotation(node, attr="returns")
+            )
+            if candidate_ret in self._dependent_type_names:
+                dep_return_type = candidate_ret
+                stack = list(fn_body)
+                while stack:
+                    stmt = stack.pop()
+                    if isinstance(stmt, ast.Return) and stmt.value is not None:
+                        stmt.dep_return_type = dep_return_type
+                    elif isinstance(
+                        stmt,
+                        (
+                            ast.FunctionDef,
+                            ast.AsyncFunctionDef,
+                            ast.ClassDef,
+                            ast.Lambda,
+                        ),
+                    ):
+                        continue
+                    else:
+                        stack.extend(ast.iter_child_nodes(stmt))
 
         # Prepend mutable-parameter shadow bindings
         mut_bindings = self._mutable_param_bindings(node)
@@ -645,8 +692,9 @@ class LeanTranspiler(CLikeTranspiler):
                 # Multi-line proof from the transpiled body
                 out = f"{thm_str}\n{tactic_block}\n"
             self._bound_vars = saved_bound
-            self._dependent_vars = saved_dep
+            self._dependent_var_types = saved_dep
             self._int_params = saved_int_params
+            self._branch_depth = saved_branch_depth
             return self.indent(out, level=node.level)
 
         if (
@@ -656,7 +704,10 @@ class LeanTranspiler(CLikeTranspiler):
             and isinstance(fn_body[0], ast.Return)
             and fn_body[0].value is not None
         ):
-            expr = self.visit(fn_body[0].value)
+            if dep_return_type:
+                expr = self._lift_dependent(fn_body[0].value, dep_return_type)
+            else:
+                expr = self.visit(fn_body[0].value)
             if post:
                 # Lift the single return expression into the postcondition
                 # subtype ``{ r : T // post }``. simp_all discharges with
@@ -665,16 +716,18 @@ class LeanTranspiler(CLikeTranspiler):
                     f"⟨{expr}, by (try simp_all) <;> (first | omega | decide | grind)⟩"
                 )
             self._bound_vars = saved_bound
-            self._dependent_vars = saved_dep
+            self._dependent_var_types = saved_dep
             self._int_params = saved_int_params
+            self._branch_depth = saved_branch_depth
             return self.indent(
                 f"{partial}def {func_name}{args_str} : {return_type} := {expr}\n",
                 level=node.level,
             )
 
         self._bound_vars = saved_bound
-        self._dependent_vars = saved_dep
+        self._dependent_var_types = saved_dep
         self._int_params = saved_int_params
+        self._branch_depth = saved_branch_depth
         return self.indent(
             f"{partial}def {func_name}{args_str} : {return_type} := {intro}\n{body}\n",
             level=node.level,
@@ -745,6 +798,17 @@ class LeanTranspiler(CLikeTranspiler):
             return " ∧ ".join(clauses)
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             return f"¬({self._visit_proposition(node.operand, class_name)})"
+        # Render negative integer constants as ``(-k : Int)`` rather than
+        # ``(-(Int.ofNat k))`` so Lean's ``omega`` sees the concrete constant
+        # instead of an opaque ``Int.ofNat`` atom.
+        if (
+            isinstance(node, ast.UnaryOp)
+            and isinstance(node.op, ast.USub)
+            and isinstance(node.operand, ast.Constant)
+            and isinstance(node.operand.value, int)
+            and not isinstance(node.operand.value, bool)
+        ):
+            return f"(-{node.operand.value} : Int)"
         # Strip class prefix from dotted names: ``BankAccount.balance`` → ``balance``
         if class_name and isinstance(node, ast.Attribute):
             val_id = get_id(node.value)
@@ -787,10 +851,129 @@ class LeanTranspiler(CLikeTranspiler):
         """Emit a Lean subtype ``def Name := { x : T // pred }`` (#804)."""
         base_node, lam = self._dependent_parts(value)
         base = self._map_type(self.visit(base_node))
+        if base == "Nat" and _has_negative_int(lam.body):
+            base = "Int"
         binder = lam.args.args[0].arg
         pred = self._visit_proposition(lam.body)
         self._dependent_type_names.add(name)
         return f"def {name} := {{ {binder} : {base} // {pred} }}"
+
+    def _call_return_type(self, node) -> str | None:
+        """Return the Lean return type of a Call node when resolvable, else None."""
+        if not isinstance(node, ast.Call):
+            return None
+        fndef = None
+        if isinstance(node.func, ast.Name) and hasattr(node, "scopes"):
+            fndef = node.scopes.find(get_id(node.func))
+        elif isinstance(node.func, ast.Attribute) and hasattr(node, "scopes"):
+            cls_def = self._resolve_attr_class(node.func.value, node.scopes)
+            if cls_def is not None:
+                for b in cls_def.body:
+                    if isinstance(b, ast.FunctionDef) and b.name == node.func.attr:
+                        fndef = b
+                        break
+        if isinstance(fndef, ast.FunctionDef) and fndef.returns is not None:
+            ret = self._collapse_union(
+                self._typename_from_annotation(fndef, attr="returns")
+            )
+            return ret
+        return None
+
+    def _resolve_attr_class(self, obj_node, scopes):
+        """Resolve the ClassDef of *obj_node* if its class type is known."""
+        cls_name = None
+        ann = getattr(obj_node, "annotation", None)
+        if ann is None and isinstance(obj_node, ast.Name) and scopes is not None:
+            ann = _find_annotated(scopes, get_id(obj_node))
+            if ann is None:
+                defn = scopes.find(get_id(obj_node))
+                if defn is not None:
+                    ann = getattr(defn, "annotation", None)
+                    if ann is None and isinstance(
+                        getattr(defn, "value", None), ast.Call
+                    ):
+                        cls_name = get_id(defn.value.func)
+        if ann is not None:
+            cls_name = get_id(ann)
+        if not cls_name or scopes is None:
+            return None
+        cls_def = scopes.find(cls_name)
+        return cls_def if isinstance(cls_def, ast.ClassDef) else None
+
+    def _attr_dependent_type(self, node) -> str | None:
+        """If ``obj.field`` accesses a dependent-typed struct field, return its type."""
+        if not isinstance(node, ast.Attribute) or not self._class_field_dep_types:
+            return None
+        cls_def = self._resolve_attr_class(node.value, getattr(node, "scopes", None))
+        if cls_def is not None:
+            return self._class_field_dep_types.get(cls_def.name, {}).get(node.attr)
+        return None
+
+    def _resolve_call_params(self, node) -> list:
+        """Return the non-self parameter ``ast.arg`` nodes for a Call if known."""
+        fndef = None
+        if isinstance(node.func, ast.Name) and hasattr(node, "scopes"):
+            fndef = node.scopes.find(get_id(node.func))
+        elif isinstance(node.func, ast.Attribute) and hasattr(node, "scopes"):
+            cls_def = self._resolve_attr_class(node.func.value, node.scopes)
+            if cls_def is not None:
+                for b in cls_def.body:
+                    if isinstance(b, ast.FunctionDef) and b.name == node.func.attr:
+                        fndef = b
+                        break
+        if not isinstance(fndef, ast.FunctionDef):
+            return []
+        return [a for a in fndef.args.args if get_id(a) != "self"]
+
+    def _lift_dependent(self, expr_node, expected_type: str) -> str:
+        """Lift *expr_node* to dependent type *expected_type* (#804).
+
+        If *expr_node* already has type *expected_type* (a variable, call, or
+        struct field of that subtype), pass it through directly without
+        unwrapping or re-proving.  Otherwise construct ``⟨val, by ...⟩`` so
+        Lean's type checker verifies the predicate at compile time.
+        """
+        if (
+            isinstance(expr_node, ast.Name)
+            and self._dependent_var_types.get(get_id(expr_node)) == expected_type
+        ):
+            return CLikeTranspiler.visit_Name(self, expr_node)
+        if (
+            isinstance(expr_node, ast.Call)
+            and self._call_return_type(expr_node) == expected_type
+        ):
+            return self.visit(expr_node)
+        if (
+            isinstance(expr_node, ast.Attribute)
+            and self._attr_dependent_type(expr_node) == expected_type
+        ):
+            return f"{self.visit(expr_node.value)}.{expr_node.attr}"
+
+        if (
+            isinstance(expr_node, ast.UnaryOp)
+            and isinstance(expr_node.op, ast.USub)
+            and isinstance(expr_node.operand, ast.Constant)
+            and isinstance(expr_node.operand.value, int)
+            and not isinstance(expr_node.operand.value, bool)
+        ):
+            val = f"(-{expr_node.operand.value} : Int)"
+        else:
+            val = self.visit(expr_node)
+        dep_refs = []
+        for sub in ast.walk(expr_node):
+            if isinstance(sub, ast.Name):
+                rid = get_id(sub)
+                if rid in self._dependent_var_types and rid not in dep_refs:
+                    dep_refs.append(rid)
+        haves = "".join(
+            f"have h_dep{i} := {CLikeTranspiler._rename_keyword(name)}.property; "
+            for i, name in enumerate(dep_refs)
+        )
+        if self._branch_depth > 0:
+            tactic = f"{haves}(try simp_all) <;> omega"
+        else:
+            tactic = f"{haves}omega"
+        return f"⟨{val}, by {tactic}⟩"
 
     def _extract_invariants(self, node) -> List[tuple]:
         """Collect ``(field_name, prop)`` from an ``if invariant:`` class block.
@@ -1021,6 +1204,9 @@ class LeanTranspiler(CLikeTranspiler):
         if isinstance(target, ast.Attribute):
             # Field assignment mutates the owner: obj.f := v becomes the
             # functional update obj := { obj with f := v }.
+            dep_field_type = self._attr_dependent_type(target)
+            if dep_field_type is not None:
+                value = self._lift_dependent(node.value, dep_field_type)
             if isinstance(target.value, ast.Name):
                 return self._struct_update(self.visit(target.value), target.attr, value)
             return f"{self.visit(target)} := {value}"
@@ -1031,11 +1217,25 @@ class LeanTranspiler(CLikeTranspiler):
         raw_id = get_id(target)
         # Module-level (top-level) bindings use ``def`` in Lean 4
         if self._is_module_scope(node):
+            ret_dep = self._call_return_type(node.value)
+            if ret_dep in self._dependent_type_names:
+                self._dependent_var_types[raw_id] = ret_dep
             return f"def {target_id} := {value}"
         if raw_id in self._bound_vars:
-            # Already bound – bare reassignment
+            # Already bound – bare reassignment. If bound to a dependent type,
+            # lift the RHS into the subtype so Lean checks the constraint.
+            if raw_id in self._dependent_var_types:
+                lifted = self._lift_dependent(
+                    node.value, self._dependent_var_types[raw_id]
+                )
+                return f"{target_id} := {lifted}"
             return f"{target_id} := {value}"
         self._bound_vars.add(raw_id)
+        ret_dep = self._call_return_type(node.value)
+        if ret_dep in self._dependent_type_names:
+            self._dependent_var_types[raw_id] = ret_dep
+        else:
+            self._dependent_var_types.pop(raw_id, None)
         kw = "let mut" if is_mutable(node.scopes, raw_id) else "let"
         # Add explicit type annotation when the type can be inferred from the
         # value (e.g., ``total = float(0.0)`` → ``let mut total : Float := 0.0``)
@@ -1107,15 +1307,23 @@ class LeanTranspiler(CLikeTranspiler):
         is_reassign = raw_id in self._bound_vars
         if not is_reassign:
             self._bound_vars.add(raw_id)
-        # Dependent-typed local (#804): build the subtype value ``⟨v, proof⟩``
-        # and remember the binding so later uses unwrap it via ``.val``.
-        if (
-            type_str in self._dependent_type_names
-            and val is not None
-            and not self._is_module_scope(node)
-        ):
-            self._dependent_vars.add(raw_id)
-            return f"let {target} : {type_str} := ⟨{val}, by omega⟩"
+        # Dependent-typed binding (#804): build the subtype value ``⟨v, proof⟩``
+        # (or pass through an already-matching subtype expression) and remember
+        # the binding so later uses unwrap it via ``.val``.
+        if type_str in self._dependent_type_names and node.value is not None:
+            lifted = self._lift_dependent(node.value, type_str)
+            self._dependent_var_types[raw_id] = type_str
+            if self._is_module_scope(node):
+                return f"def {target} : {type_str} := {lifted}"
+            if is_reassign:
+                return f"{target} := {lifted}"
+            mutable = (
+                is_mutable(node.scopes, raw_id) if hasattr(node, "scopes") else False
+            )
+            kw = "let mut" if mutable else "let"
+            return f"{kw} {target} : {type_str} := {lifted}"
+        if not is_reassign:
+            self._dependent_var_types.pop(raw_id, None)
         # Module-level (top-level) bindings use ``def`` in Lean 4
         if self._is_module_scope(node):
             if val is None:
@@ -1141,7 +1349,11 @@ class LeanTranspiler(CLikeTranspiler):
 
     def visit_Return(self, node) -> str:
         if node.value:
-            rendered = self.visit(node.value)
+            dep_ret_type = getattr(node, "dep_return_type", None)
+            if dep_ret_type is not None:
+                rendered = self._lift_dependent(node.value, dep_ret_type)
+            else:
+                rendered = self.visit(node.value)
             # Lift the returned value into the postcondition subtype
             # ``{ r : T // post }`` (see the tactic note above).
             if getattr(node, "post_return_var", False):
@@ -1154,7 +1366,7 @@ class LeanTranspiler(CLikeTranspiler):
             # The ``let`` carries the subtype ascription so ``⟨⟩`` elaborates
             # without an expected type from ``return``.
             if rendered.startswith(("{", "⟨", "({", "(⟨")):
-                ret_type = getattr(node, "post_return_type", None)
+                ret_type = getattr(node, "post_return_type", None) or dep_ret_type
                 if ret_type is not None:
                     return f"let ret : {ret_type} := ({rendered}); return ret"
                 return f"let ret := ({rendered}); return ret"
@@ -1177,8 +1389,12 @@ class LeanTranspiler(CLikeTranspiler):
     def visit_Name(self, node) -> str:
         rendered = super().visit_Name(node)
         # A variable bound to a dependent type (#804) is a Lean subtype value;
-        # unwrap it with ``.val`` wherever the underlying base value is used.
-        if get_id(node) in self._dependent_vars:
+        # unwrap it with ``.val`` wherever the underlying base value is read.
+        if (
+            get_id(node) in self._dependent_var_types
+            and not isinstance(getattr(node, "ctx", None), ast.Store)
+            and not getattr(node, "is_annotation", False)
+        ):
             return f"{rendered}.val"
         return rendered
 
@@ -1202,6 +1418,10 @@ class LeanTranspiler(CLikeTranspiler):
         ret = f"{value_id}.{attr}"
         if ret in self._attr_dispatch_table:
             return self._attr_dispatch_table[ret](self, node, value_id, attr)
+        if self._attr_dependent_type(node) is not None and not isinstance(
+            getattr(node, "ctx", None), ast.Store
+        ):
+            return f"{ret}.val"
         return ret
 
     def _visit_object_literal(self, node, fname: str, fndef: ast.ClassDef) -> str:
@@ -1209,11 +1429,20 @@ class LeanTranspiler(CLikeTranspiler):
         if not hasattr(fndef, "declarations"):
             raise AstClassUsedBeforeDeclaration(fndef, node)
         if node.args:
-            for arg, decl in zip(node.args, fndef.declarations.keys()):
-                vargs.append(f"{decl} := {self.visit(arg)}")
+            for arg, (decl, typename) in zip(node.args, fndef.declarations.items()):
+                if typename in self._dependent_type_names:
+                    val = self._lift_dependent(arg, typename)
+                else:
+                    val = self.visit(arg)
+                vargs.append(f"{decl} := {val}")
         if node.keywords:
             for kw in node.keywords:
-                vargs.append(f"{kw.arg} := {self.visit(kw.value)}")
+                typename = fndef.declarations.get(kw.arg)
+                if typename in self._dependent_type_names:
+                    val = self._lift_dependent(kw.value, typename)
+                else:
+                    val = self.visit(kw.value)
+                vargs.append(f"{kw.arg} := {val}")
         # Fill fields the call omits (Python dataclass defaults): Lean
         # structures require every field. Invariant (proof) fields are
         # handled by the obligation loop below, so skip those here.
@@ -1376,11 +1605,32 @@ class LeanTranspiler(CLikeTranspiler):
         if isinstance(node.func, ast.Attribute) and node.func.attr == "values":
             return f"({self.visit(node.func.value)}).toList.map Prod.snd"
 
+        params = self._resolve_call_params(node)
+        param_by_name = {get_id(p): p for p in params}
         vargs = []
         if node.args:
-            vargs += [self.visit(a) for a in node.args]
+            for i, a in enumerate(node.args):
+                dep_type = None
+                if i < len(params) and params[i].annotation:
+                    ptype = self._typename_from_annotation(params[i])
+                    if ptype in self._dependent_type_names:
+                        dep_type = ptype
+                if dep_type is not None:
+                    vargs.append(self._lift_dependent(a, dep_type))
+                else:
+                    vargs.append(self.visit(a))
         if node.keywords:
-            vargs += [self.visit(kw.value) for kw in node.keywords]
+            for kw in node.keywords:
+                dep_type = None
+                p = param_by_name.get(kw.arg)
+                if p is not None and p.annotation:
+                    ptype = self._typename_from_annotation(p)
+                    if ptype in self._dependent_type_names:
+                        dep_type = ptype
+                if dep_type is not None:
+                    vargs.append(self._lift_dependent(kw.value, dep_type))
+                else:
+                    vargs.append(self.visit(kw.value))
 
         # Supply the proof argument for a precondition method (#805).  ``omega``
         # discharges the concrete (linear integer) precondition at the call.
@@ -1444,20 +1694,28 @@ class LeanTranspiler(CLikeTranspiler):
             parts = [self.visit(c) for c in node.body]
             return ("\n" + self._indent * node.level).join(parts)
 
-        body = "\n".join(
-            [self.indent(self.visit(c), level=node.level + 1) for c in node.body]
-        )
         test = self._lean_condition(node.test)
         # Name the branch condition: proofs (e.g. postcondition subtype
         # obligations) can then use it via simp_all/omega. Numbers are fresh
         # per function (reset in visit_FunctionDef).
         self._hyp_count += 1
-        out = f"if h{self._hyp_count} : {test} then\n{body}"
-        if node.orelse:
-            orelse = "\n".join(
-                [self.indent(self.visit(c), level=node.level + 1) for c in node.orelse]
+        hyp_idx = self._hyp_count
+        self._branch_depth += 1
+        try:
+            body = "\n".join(
+                [self.indent(self.visit(c), level=node.level + 1) for c in node.body]
             )
-            out += f"\n{self.indent('else', level=node.level)}\n{orelse}"
+            out = f"if h{hyp_idx} : {test} then\n{body}"
+            if node.orelse:
+                orelse = "\n".join(
+                    [
+                        self.indent(self.visit(c), level=node.level + 1)
+                        for c in node.orelse
+                    ]
+                )
+                out += f"\n{self.indent('else', level=node.level)}\n{orelse}"
+        finally:
+            self._branch_depth -= 1
         return out
 
     def visit_While(self, node) -> str:
@@ -1579,14 +1837,23 @@ class LeanTranspiler(CLikeTranspiler):
         for inv_name, prop in invariants:
             fields.append(f"  {inv_name} : {prop}")
 
+        dep_fields = {
+            decl: typename
+            for decl, typename in declarations.items()
+            if typename in self._dependent_type_names
+        }
+        if dep_fields:
+            self._class_field_dep_types[node.name] = dep_fields
+
         fields_str = "\n".join(fields)
         if fields_str:
             struct_def = f"structure {node.name} where\n{fields_str}\n"
         else:
             struct_def = f"structure {node.name} where\n  mk ::\n"
         # ``deriving BEq, Repr`` is only valid when every field is itself
-        # BEq/Repr; proposition-typed invariant fields are not, so skip it.
-        if getattr(node, "is_dataclass", False) and not invariants:
+        # BEq/Repr; proposition-typed invariant fields and dependent subtype
+        # fields are not, so skip it.
+        if getattr(node, "is_dataclass", False) and not invariants and not dep_fields:
             struct_def += "  deriving BEq, Repr\n"
             # Indexing a list (``xs[i]!``) needs ``Inhabited`` element types.
             # Derive it when every field is inhabited from core types (plain

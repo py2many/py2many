@@ -303,6 +303,18 @@ class CLikeTranspiler(CommonCLikeTranspiler):
                 if isinstance(op, (ast.Eq, ast.Is)):
                     return "false"
 
+        # Expand chained comparisons (e.g. ``0 < x < 1000``) to ``(0 < x && x < 1000)``
+        # since Lean has no chained comparison syntax.
+        if len(node.ops) > 1:
+            clauses = []
+            left = node.left
+            for op, right in zip(node.ops, node.comparators):
+                clauses.append(
+                    f"{self.visit(left)} {self.visit(op)} {self.visit(right)}"
+                )
+                left = right
+            return "(" + " && ".join(clauses) + ")"
+
         # Handle Float/Nat comparison by converting Nat side to Float
         result = super().visit_Compare(node)
         left_type = self._get_node_type_id(node.left)
