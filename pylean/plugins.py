@@ -64,6 +64,16 @@ class LeanTranspilerPlugins:
         if not vargs:
             return 'IO.println ""'
 
+        def _unwrap_dep_call(arg_node, rendered):
+            if (
+                isinstance(arg_node, ast.Call)
+                and hasattr(self, "_call_return_type")
+                and hasattr(self, "_dependent_type_names")
+                and self._call_return_type(arg_node) in self._dependent_type_names
+            ):
+                return f"({rendered}).val"
+            return rendered
+
         def _stringify(i, a):
             if _is_string_arg(node.args[i]):
                 return a
@@ -72,6 +82,7 @@ class LeanTranspilerPlugins:
             if _is_float_arg(node.args[i]):
                 self._needs_float_to_string = True
                 return f"floatToString {a}"
+            a = _unwrap_dep_call(node.args[i], a)
             return f"toString {a}"
 
         if len(vargs) == 1:
@@ -83,6 +94,7 @@ class LeanTranspilerPlugins:
             if _is_float_arg(node.args[0]):
                 self._needs_float_to_string = True
                 return f"IO.println (floatToString {arg})"
+            arg = _unwrap_dep_call(node.args[0], arg)
             return f"IO.println (toString {arg})"
         parts = [_stringify(i, a) for i, a in enumerate(vargs)]
         joined = ", ".join(parts)

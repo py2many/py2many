@@ -219,6 +219,7 @@ class InferTypesTransformer(ast.NodeTransformer):
     def __init__(self):
         self.handling_annotation = False
         self.has_fixed_width_ints = False
+        self._type_aliases: dict[str, str] = {}
 
     @staticmethod
     def _infer_primitive(value) -> Optional[ast.AST]:
@@ -343,7 +344,31 @@ class InferTypesTransformer(ast.NodeTransformer):
                 node.annotation = ast.Name(id="Dict")
         return node
 
+    @staticmethod
+    def _dependent_alias_base(value) -> Optional[str]:
+        """Extract base type name from ``Annotated[T, ...]`` or ``DependentType(T, ...)``."""
+        if isinstance(value, ast.Subscript):
+            head = get_id(value.value) or ""
+            if head.split(".")[-1] == "Annotated":
+                sl = value.slice
+                if isinstance(sl, ast.Tuple) and len(sl.elts) >= 1:
+                    return get_id(sl.elts[0])
+        if (
+            isinstance(value, ast.Call)
+            and (get_id(value.func) or "").split(".")[-1] == "DependentType"
+            and len(value.args) >= 1
+        ):
+            return get_id(value.args[0])
+        return None
+
     def visit_Assign(self, node: ast.Assign) -> ast.AST:
+        base_type = self._dependent_alias_base(node.value)
+        if base_type is not None:
+            for target in node.targets:
+                tid = get_id(target)
+                if tid:
+                    self._type_aliases[tid] = base_type
+
         self.generic_visit(node)
         self.visit(node.value)
 
@@ -412,7 +437,9 @@ class InferTypesTransformer(ast.NodeTransformer):
             if isinstance(scope, ast.FunctionDef):
                 type_str = get_id(scope.returns)
                 if type_str is not None:
-                    if new_type_str != type_str:
+                    resolved_ret = self._type_aliases.get(type_str, type_str)
+                    resolved_new = self._type_aliases.get(new_type_str, new_type_str)
+                    if new_type_str != type_str and resolved_ret != resolved_new:
                         type_str = f"Union[{type_str},{new_type_str}]"
                         scope.returns.id = type_str
                 else:
@@ -491,12 +518,20 @@ class InferTypesTransformer(ast.NodeTransformer):
         # Both operands are annotated. Now we have interesting cases
         left_id = get_id(left)
         right_id = get_id(right)
+        left_unwrapped = left_id in self._type_aliases
+        right_unwrapped = right_id in self._type_aliases
+        if left_unwrapped:
+            left_id = self._type_aliases[left_id]
+        if right_unwrapped:
+            right_id = self._type_aliases[right_id]
 
         if left_id == right_id and left_id == "int":
             if not isinstance(node.op, ast.Div) or getattr(
                 node, "use_integer_div", False
             ):
-                node.annotation = left
+                node.annotation = (
+                    ast.Name(id="int") if (left_unwrapped or right_unwrapped) else left
+                )
             else:
                 node.annotation = ast.Name(id="float")
             return node
