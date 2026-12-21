@@ -211,6 +211,9 @@ class LeanTranspiler(CLikeTranspiler):
         # Structs that derived an Inhabited instance (source order); later
         # structs with fields of these types can derive one too.
         self._inhabited_structs: set = set()
+        # Structs that skipped ``deriving BEq, Repr`` (e.g. due to invariants,
+        # dependent-type fields, or referencing another non-deriving struct).
+        self._non_deriving_structs: set = set()
         self._needs_float_to_string = False
         self._dict_vars: set = set()  # Track variables assigned from dict/DictComp
         # Element types to use for an empty ``Std.HashMap`` literal while a dict
@@ -667,6 +670,8 @@ class LeanTranspiler(CLikeTranspiler):
         func_name = CLikeTranspiler._rename_keyword(node.name)
         if has_self and self_type:
             func_name = f"{self_type}.{CLikeTranspiler._rename_keyword(node.name)}"
+        if post:
+            node._has_postcondition = True
 
         # Recursive functions on non-structural types need ``partial``
         partial = "partial " if _is_recursive(node) else ""
@@ -858,8 +863,8 @@ class LeanTranspiler(CLikeTranspiler):
         self._dependent_type_names.add(name)
         return f"def {name} := {{ {binder} : {base} // {pred} }}"
 
-    def _call_return_type(self, node) -> str | None:
-        """Return the Lean return type of a Call node when resolvable, else None."""
+    def _resolve_call_fndef(self, node):
+        """Return the resolved ``ast.FunctionDef`` for a Call node, if known."""
         if not isinstance(node, ast.Call):
             return None
         fndef = None
@@ -872,11 +877,15 @@ class LeanTranspiler(CLikeTranspiler):
                     if isinstance(b, ast.FunctionDef) and b.name == node.func.attr:
                         fndef = b
                         break
-        if isinstance(fndef, ast.FunctionDef) and fndef.returns is not None:
-            ret = self._collapse_union(
+        return fndef if isinstance(fndef, ast.FunctionDef) else None
+
+    def _call_return_type(self, node) -> str | None:
+        """Return the Lean return type of a Call node when resolvable, else None."""
+        fndef = self._resolve_call_fndef(node)
+        if fndef is not None and fndef.returns is not None:
+            return self._collapse_union(
                 self._typename_from_annotation(fndef, attr="returns")
             )
-            return ret
         return None
 
     def _resolve_attr_class(self, obj_node, scopes):
@@ -893,6 +902,10 @@ class LeanTranspiler(CLikeTranspiler):
                         getattr(defn, "value", None), ast.Call
                     ):
                         cls_name = get_id(defn.value.func)
+        elif ann is None and isinstance(obj_node, ast.Attribute) and scopes is not None:
+            owner_cls = self._resolve_attr_class(obj_node.value, scopes)
+            if owner_cls is not None and hasattr(owner_cls, "declarations"):
+                cls_name = owner_cls.declarations.get(obj_node.attr)
         if ann is not None:
             cls_name = get_id(ann)
         if not cls_name or scopes is None:
@@ -911,17 +924,8 @@ class LeanTranspiler(CLikeTranspiler):
 
     def _resolve_call_params(self, node) -> list:
         """Return the non-self parameter ``ast.arg`` nodes for a Call if known."""
-        fndef = None
-        if isinstance(node.func, ast.Name) and hasattr(node, "scopes"):
-            fndef = node.scopes.find(get_id(node.func))
-        elif isinstance(node.func, ast.Attribute) and hasattr(node, "scopes"):
-            cls_def = self._resolve_attr_class(node.func.value, node.scopes)
-            if cls_def is not None:
-                for b in cls_def.body:
-                    if isinstance(b, ast.FunctionDef) and b.name == node.func.attr:
-                        fndef = b
-                        break
-        if not isinstance(fndef, ast.FunctionDef):
+        fndef = self._resolve_call_fndef(node)
+        if fndef is None:
             return []
         return [a for a in fndef.args.args if get_id(a) != "self"]
 
@@ -1605,7 +1609,12 @@ class LeanTranspiler(CLikeTranspiler):
         if isinstance(node.func, ast.Attribute) and node.func.attr == "values":
             return f"({self.visit(node.func.value)}).toList.map Prod.snd"
 
-        params = self._resolve_call_params(node)
+        fndef = self._resolve_call_fndef(node)
+        params = (
+            [a for a in fndef.args.args if get_id(a) != "self"]
+            if fndef is not None
+            else []
+        )
         param_by_name = {get_id(p): p for p in params}
         vargs = []
         if node.args:
@@ -1649,10 +1658,11 @@ class LeanTranspiler(CLikeTranspiler):
         ret = self._dispatch(node, fname, vargs)
         if ret is not None:
             return ret
-        if vargs:
-            # Lean uses juxtaposition for application: `f a b`.
-            return f"({fname} {' '.join(vargs)})"
-        return fname
+        # Lean uses juxtaposition for application: `f a b`.
+        call_expr = f"({fname} {' '.join(vargs)})" if vargs else fname
+        if getattr(fndef, "_has_postcondition", False):
+            return f"{call_expr}.val"
+        return call_expr
 
     def _lean_condition(self, test_node) -> str:
         """Convert an arbitrary Python expression to a Lean Bool condition.
@@ -1853,7 +1863,17 @@ class LeanTranspiler(CLikeTranspiler):
         # ``deriving BEq, Repr`` is only valid when every field is itself
         # BEq/Repr; proposition-typed invariant fields and dependent subtype
         # fields are not, so skip it.
-        if getattr(node, "is_dataclass", False) and not invariants and not dep_fields:
+        has_non_deriving_field = any(
+            tok in self._non_deriving_structs
+            for typename in declarations.values()
+            for tok in re.findall(r"[A-Za-z_]\w*", typename)
+        )
+        if (
+            getattr(node, "is_dataclass", False)
+            and not invariants
+            and not dep_fields
+            and not has_non_deriving_field
+        ):
             struct_def += "  deriving BEq, Repr\n"
             # Indexing a list (``xs[i]!``) needs ``Inhabited`` element types.
             # Derive it when every field is inhabited from core types (plain
@@ -1862,6 +1882,8 @@ class LeanTranspiler(CLikeTranspiler):
             if _all_fields_inhabited(declarations, self._inhabited_structs):
                 struct_def += f"deriving instance Inhabited for {node.name}\n"
                 self._inhabited_structs.add(node.name)
+        else:
+            self._non_deriving_structs.add(node.name)
 
         method_defs = []
         # Expose the class's invariant field names so constructor calls inside
