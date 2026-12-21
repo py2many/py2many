@@ -600,7 +600,7 @@ class InferTypesTransformer(ast.NodeTransformer):
         value_id = get_id(node.value)
         if value_id is not None and hasattr(node, "scopes"):
             if is_enum(value_id, node.scopes):
-                node.annotation = node.scopes.find(value_id)
+                node.annotation = ast.Name(id=value_id)
         return node
 
     def visit_Call(self, node):

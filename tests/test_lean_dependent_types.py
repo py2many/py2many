@@ -255,6 +255,81 @@ VALID_LEAN_CASES = {
             print(t1)
             print(t2)
     """,
+    "enum_list_literal": """
+        from dataclasses import dataclass
+        from enum import IntEnum
+        from typing import List
+
+        class Color(IntEnum):
+            RED = 1
+            BLUE = 2
+
+        @dataclass
+        class Palette:
+            colors: List[Color]
+
+        def make_palette() -> Palette:
+            return Palette(colors=[Color.RED, Color.BLUE])
+
+        def main():
+            p = make_palette()
+            print(len(p.colors))
+    """,
+    "nested_struct_with_dependent_field": """
+        from dataclasses import dataclass
+        from py2many.spec import CHECKER, DependentType
+
+        StepBudget = DependentType(int, lambda b: 0 < b <= 4096)
+
+        @dataclass
+        class Budget:
+            steps: StepBudget
+
+        @dataclass
+        class Counter:
+            value: int
+
+            if CHECKER.invariant:
+                value >= 0
+
+        @dataclass
+        class Component:
+            budget: Budget
+            counter: Counter
+
+        def main():
+            c = Component(budget=Budget(steps=128), counter=Counter(value=1))
+            print(c.budget.steps)
+            print(c.counter.value)
+    """,
+    "postcondition_call_field_access": """
+        from dataclasses import dataclass
+        from py2many.spec import CHECKER, result
+
+        @dataclass
+        class Box:
+            value: int
+
+            def add(self, delta: int) -> "Box":
+                if CHECKER.pre:
+                    delta >= 0
+                if CHECKER.post:
+                    result.value == self.value + delta
+                return Box(value=self.value + delta)
+
+        def increment(b: Box) -> Box:
+            if CHECKER.post:
+                result.value == b.value + 1
+            return Box(value=b.value + 1)
+
+        def main():
+            b0 = Box(value=10)
+            b1 = increment(b0)
+            b2 = b1.add(5)
+            print(b1.value)
+            print(b2.value)
+            print(increment(b2).value)
+    """,
 }
 
 
