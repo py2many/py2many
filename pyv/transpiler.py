@@ -1499,7 +1499,8 @@ class VTranspiler(CLikeTranspiler):
         if isinstance(node.op, ast.Or) and "true" in values:
             return "true"
         op = self.visit(node.op)
-        return op.join(values)
+        ret = op.join(values)
+        return f"({ret})" if getattr(node, "parenthesize", False) else ret
 
     def visit_Compare(self, node: ast.Compare) -> str:
         if isinstance(node.ops[0], (ast.Is, ast.IsNot)) and isinstance(

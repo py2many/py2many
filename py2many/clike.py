@@ -555,7 +555,9 @@ class CLikeTranspiler(ast.NodeVisitor):
 
     def visit_BoolOp(self, node) -> str:
         op = self.visit(node.op)
-        return op.join([self.visit(v) for v in node.values])
+        ret = op.join([self.visit(v) for v in node.values])
+        # Set by ChainedCompareRewriter
+        return f"({ret})" if getattr(node, "parenthesize", False) else ret
 
     def visit_UnaryOp(self, node) -> str:
         return f"{self.visit(node.op)}({self.visit(node.operand)})"

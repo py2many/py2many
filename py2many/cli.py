@@ -21,6 +21,7 @@ from .process_helpers import find_executable
 from .raises_transformer import detect_raises
 from .registry import ALL_SETTINGS, FAKE_ARGS, _get_all_settings
 from .rewriters import (
+    ChainedCompareRewriter,
     CheckerBlockRemover,
     ComplexDestructuringRewriter,
     DocStringToCommentRewriter,
@@ -99,6 +100,7 @@ def _transpile(
         WithToBlockTransformer(language),
         IgnoredAssignRewriter(language),
         DropClassGetItemRewriter(),
+        ChainedCompareRewriter(language),
     ]
     # Language independent rewriters that run after type inference
     generic_post_rewriters = [

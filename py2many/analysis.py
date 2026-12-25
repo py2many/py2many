@@ -21,10 +21,21 @@ IGNORED_MODULE_SET = {
     "py2many.theorem",
 }
 
+# Builtins without side effects: calling them twice is the same as calling them once
+PURE_BUILTINS = {"abs", "float", "int", "len", "max", "min", "ord"}
+
 
 def add_imports(node):
     """Provide context of imports Module"""
     return ImportTransformer().visit(node)
+
+
+def has_side_effects(node) -> bool:
+    return any(
+        isinstance(n, (ast.Await, ast.NamedExpr, ast.Yield))
+        or (isinstance(n, ast.Call) and get_id(n.func) not in PURE_BUILTINS)
+        for n in ast.walk(node)
+    )
 
 
 def is_void_function(fun):

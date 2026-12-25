@@ -3,10 +3,11 @@ from typing import Any, Optional, Union, cast
 
 import spy_ast.ast as ast
 
-from py2many.analysis import get_id
+from py2many.analysis import get_id, has_side_effects
 from py2many.ast_helpers import create_ast_block, create_ast_node
 from py2many.astx import ASTxFunctionDef
 from py2many.clike import CLikeTranspiler
+from py2many.exceptions import AstNotImplementedError
 from py2many.inference import get_inferred_type
 from py2many.scope import ScopeList
 from py2many.tracer import find_node_by_type
@@ -387,6 +388,34 @@ class StrStrRewriter(ast.NodeTransformer):
                 return ret
 
         return node
+
+
+class ChainedCompareRewriter(ast.NodeTransformer):
+    """Expand `a < b < c` to `a < b and b < c`"""
+
+    def __init__(self, language):
+        super().__init__()
+        self._language = language
+
+    def visit_Compare(self, node):
+        self.generic_visit(node)
+        if self._language == "python" or len(node.ops) == 1:
+            return node
+
+        values = []
+        left = node.left
+        for op, right in zip(node.ops, node.comparators):
+            # Python evaluates b once, but the expansion does it twice
+            if values and has_side_effects(left):
+                raise AstNotImplementedError(
+                    "Assign the middle of a chained comparison to a variable first",
+                    left,
+                )
+            values.append(ast.Compare(left=left, ops=[op], comparators=[right]))
+            left = right
+        ret = ast.copy_location(ast.BoolOp(op=ast.And(), values=values), node)
+        ret.parenthesize = True
+        return ast.fix_missing_locations(ret)
 
 
 class IgnoredAssignRewriter(ast.NodeTransformer):
