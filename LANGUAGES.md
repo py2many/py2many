@@ -1,13 +1,13 @@
 | Language | Cases | Notable failures |
 | --- | --- | --- |
-| Python | 66 |  |
+| Python | 67 |  |
 | V | 52 | stdio |
 | Lean | 47 |  |
 | Julia | 41 | stdio |
+| Rust | 41 | math_func, stdio |
 | Go | 40 | stdio |
-| Rust | 40 | math_func, stdio |
+| C++ | 34 | fstring |
 | Dart | 34 | fstring |
-| C++ | 33 | fstring |
 | D | 31 | fstring, coverage |
 | Kotlin | 28 | fstring, math_func, stdio |
 | Nim | 28 | fstring, math_func, stdio |
