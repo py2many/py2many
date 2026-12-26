@@ -1811,6 +1811,27 @@ class LeanTranspiler(CLikeTranspiler):
                 return f"(({self.visit(left)}) : Int) {op} {self.visit(right)}"
         return super().visit_Compare(node)
 
+    def visit_Match(self, node) -> str:
+        """Transpile spy-ast match-as-expression to a Lean 4 ``match`` expression."""
+        subject = self.visit(node.subject)
+        arms = []
+        for case in node.cases:
+            pattern = case.pattern
+            if isinstance(pattern, ast.MatchValue):
+                pat_str = self.visit(pattern.value)
+            elif isinstance(pattern, ast.MatchSingleton):
+                pat_str = self.visit(ast.Constant(value=pattern.value))
+            elif isinstance(pattern, ast.MatchAs) and pattern.pattern is None:
+                pat_str = "_" if pattern.name in (None, "_") else pattern.name
+            else:
+                raise AstNotImplementedError("match pattern", pattern)
+            if len(case.body) == 1 and isinstance(case.body[0], ast.Expr):
+                body = self.visit(case.body[0].value)
+            else:
+                body = "\n".join(self.visit(stmt) for stmt in case.body)
+            arms.append(f"| {pat_str} => {body}")
+        return f"(match {subject} with\n" + "\n".join(arms) + ")"
+
     def visit_BinOp(self, node) -> str:
         if isinstance(node.op, ast.Add) and (
             self._is_str_val(node.left) or self._is_str_val(node.right)

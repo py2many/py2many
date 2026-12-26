@@ -86,7 +86,7 @@ class MutabilityTransformer(ast.NodeTransformer):
                 if hasattr(fndef, "mutable_vars") and fnarg.arg in fndef.mutable_vars:
                     self.increase_use_count(get_id(node_arg))
         if hasattr(node.func, "attr"):
-            if node.func.attr == "append":
+            if node.func.attr in ("append", "extend"):
                 self.increase_use_count(get_id(node.func.value))
         self.generic_visit(node)
         return node

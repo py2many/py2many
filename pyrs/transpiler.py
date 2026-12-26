@@ -10,10 +10,15 @@ from py2many.analysis import (
     is_mutable,
     is_void_function,
 )
-from py2many.clike import class_for_typename
+from py2many.clike import LifeTime, class_for_typename
 from py2many.declaration_extractor import DeclarationExtractor
 from py2many.exceptions import AstClassUsedBeforeDeclaration, AstNotImplementedError
-from py2many.inference import get_inferred_type, is_reference, is_sealed_annotation
+from py2many.inference import (
+    InferTypesTransformer,
+    get_inferred_type,
+    is_reference,
+    is_sealed_annotation,
+)
 from py2many.rewriters import camel_case
 from py2many.tracer import defined_before, is_class_or_module, is_list
 
@@ -1430,6 +1435,12 @@ class RustTranspiler(CLikeTranspiler):
 
     def _visit_AssignOne(self, node, target) -> RustNode:
         kw = self._compute_kw(node, target)
+
+        if isinstance(target, ast.Name) and kw.startswith("pub "):
+            base_type = InferTypesTransformer._dependent_alias_base(node.value)
+            if base_type is not None:
+                rust_base = self._map_type(base_type, LifeTime.STATIC)
+                return f"pub type {self.visit(target)} = {rust_base};"
 
         if isinstance(node.scopes[-1], ast.If):
             outer_if = node.scopes[-1]

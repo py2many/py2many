@@ -133,22 +133,18 @@ class CLikeTranspiler(CommonCLikeTranspiler):
         else:
             return f"({left} {op} {right})"
 
-    def visit_Compare(self, node) -> RustNode:
-        if isinstance(node.ops[0], ast.In):
-            return self.visit_In(node)
+    def _visit_compare_pair(self, left_node, op_node, right_node) -> str:
+        left_type = self._typename_from_annotation(left_node)
+        right_type = self._typename_from_annotation(right_node)
 
-        node_right = node.comparators[0]
-        left_type = self._typename_from_annotation(node.left)
-        right_type = self._typename_from_annotation(node_right)
+        left = self.visit(left_node)
+        op = self.visit(op_node)
+        right = self.visit(right_node)
 
-        left = self.visit(node.left)
-        op = self.visit(node.ops[0])
-        right = self.visit(node_right)
-
-        if not is_rust_reference(node.left) and is_rust_reference(node_right):
+        if not is_rust_reference(left_node) and is_rust_reference(right_node):
             right = f"*{right}"
 
-        if is_rust_reference(node.left) and not is_rust_reference(node_right):
+        if is_rust_reference(left_node) and not is_rust_reference(right_node):
             left = f"*{left}"
 
         left_rank = RUST_WIDTH_RANK.get(left_type, -1)
@@ -160,6 +156,18 @@ class CLikeTranspiler(CommonCLikeTranspiler):
             left = f"({left} as {right_type})"
 
         return f"{left} {op} {right}"
+
+    def visit_Compare(self, node) -> RustNode:
+        if isinstance(node.ops[0], ast.In):
+            return self.visit_In(node)
+        if len(node.ops) == 1:
+            return self._visit_compare_pair(node.left, node.ops[0], node.comparators[0])
+        parts = []
+        lhs = node.left
+        for op_node, rhs in zip(node.ops, node.comparators):
+            parts.append(self._visit_compare_pair(lhs, op_node, rhs))
+            lhs = rhs
+        return " && ".join(parts)
 
     def visit_In(self, node) -> RustNode:
         left = self.visit(node.left)
