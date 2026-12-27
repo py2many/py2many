@@ -20,7 +20,7 @@ classifiers = [
 ]
 dependencies = [
     "argparse_dataclass",
-    "spy-ast>=0.1.8",
+    "spy-ast>=0.1.12",
     "tree-sitter",
     "tree-sitter-cpp",
     "tree-sitter-rust",
