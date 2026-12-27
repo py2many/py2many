@@ -87,8 +87,8 @@ def test_rust_annotated_dependent_type_alias(tmp_path):
     source.write_text(
         "from typing import Annotated\n"
         "from py2many.spec import DependentType\n"
-        "Uid = Annotated[int, uid -> 0 < uid < 1000]\n"
-        "SmallUid = DependentType(int, x -> 0 < x < 100)\n"
+        "Uid = Annotated[int, lambda uid: 0 < uid < 1000]\n"
+        "SmallUid = DependentType(int, lambda x: 0 < x < 100)\n"
         "def get_uid(u: Uid) -> int:\n"
         "    return u\n"
         "def get_small(s: SmallUid) -> int:\n"
@@ -128,7 +128,7 @@ def test_lean_nested_match_expression(tmp_path):
     source.write_text(
         "from typing import Annotated\n"
         "from py2many.theorem import by, lemma\n"
-        "Month = Annotated[int, m -> 1 <= m <= 12]\n"
+        "Month = Annotated[int, lambda m: 1 <= m <= 12]\n"
         "def days_in_month(m: Month, leap: int) -> int:\n"
         "    return match m:\n"
         "        2: match leap:\n"
