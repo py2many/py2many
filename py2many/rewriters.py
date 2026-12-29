@@ -1,3 +1,4 @@
+import copy
 import textwrap
 from typing import Any, Optional, Union, cast
 
@@ -412,7 +413,7 @@ class ChainedCompareRewriter(ast.NodeTransformer):
                     left,
                 )
             values.append(ast.Compare(left=left, ops=[op], comparators=[right]))
-            left = right
+            left = copy.deepcopy(right)
         ret = ast.copy_location(ast.BoolOp(op=ast.And(), values=values), node)
         ret.parenthesize = True
         return ast.fix_missing_locations(ret)
