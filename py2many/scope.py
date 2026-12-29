@@ -54,6 +54,10 @@ class ScopeList(list):
     the definition of a variable
     """
 
+    def __deepcopy__(self, memo):
+        # copying a node should not copy the scopes it is in
+        return ScopeList(self)
+
     def find(self, lookup):
         """Find definition of variable lookup."""
 
