@@ -129,6 +129,8 @@ class CLikeTranspiler(ast.NodeVisitor):
     _default_type = _AUTO
     _type_map = {}
     _container_type_map = {}
+    # Expressions that bind looser than (or the same as) a comparison
+    _needs_parentheses = (ast.BoolOp, ast.Compare, ast.IfExp)
 
     def __init__(self):
         """Note __init__ is called in ._reset() to reset the transpiler state."""
@@ -334,11 +336,17 @@ class CLikeTranspiler(ast.NodeVisitor):
             return c_symbol(node)
         else:
             try:
-                return super().visit(node)
+                ret = super().visit(node)
             except AstNotImplementedError:
                 raise
             except Exception as e:
                 raise AstNotImplementedError(e, node) from e
+            # Set by ChainedCompareRewriter
+            if getattr(node, "parenthesize", False) and isinstance(
+                node, self._needs_parentheses
+            ):
+                return f"({ret})"
+            return ret
 
     def visit_Pass(self, node) -> str:
         return self.comment("pass")
@@ -555,9 +563,7 @@ class CLikeTranspiler(ast.NodeVisitor):
 
     def visit_BoolOp(self, node) -> str:
         op = self.visit(node.op)
-        ret = op.join([self.visit(v) for v in node.values])
-        # Set by ChainedCompareRewriter
-        return f"({ret})" if getattr(node, "parenthesize", False) else ret
+        return op.join([self.visit(v) for v in node.values])
 
     def visit_UnaryOp(self, node) -> str:
         return f"{self.visit(node.op)}({self.visit(node.operand)})"

@@ -400,7 +400,11 @@ class ChainedCompareRewriter(ast.NodeTransformer):
 
     def visit_Compare(self, node):
         self.generic_visit(node)
-        if self._language == "python" or len(node.ops) == 1:
+        if self._language == "python":
+            return node
+        for operand in [node.left, *node.comparators]:
+            operand.parenthesize = True
+        if len(node.ops) == 1:
             return node
 
         values = []
