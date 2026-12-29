@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -7,6 +8,7 @@ import spy_ast.ast as ast
 from py2many.cli import _get_all_settings, _transpile
 from py2many.exceptions import AstNotImplementedError
 from py2many.rewriters import ChainedCompareRewriter
+from py2many.scope import add_scope_context
 
 LANGS = sorted(set(_get_all_settings(Mock(indent=4))) - {"python"})
 
@@ -40,16 +42,50 @@ def test_python_is_unchanged():
     assert rewrite("a < f() < c", "python") == "a < f() < c"
 
 
+def test_redefined_builtin_is_rejected():
+    tree = ast.parse("def len(x):\n    return next(x)\n\ny = 0 < len(x) < 9")
+    add_scope_context(tree)
+    with pytest.raises(AstNotImplementedError, match="chained comparison"):
+        ChainedCompareRewriter("cpp").visit(tree)
+
+
+def test_operands_are_not_shared():
+    tree = ChainedCompareRewriter("cpp").visit(ast.parse("a < b[0] < c"))
+    first, second = tree.body[0].value.values
+    assert first.comparators[0] is not second.left
+
+
 @pytest.mark.parametrize("lang", LANGS)
-def test_all_backends(lang):
-    source = """
-def f(a: int, b: int, c: int, d: bool) -> bool:
-    return (a < b < c) == d
-"""
+@pytest.mark.parametrize(
+    "source,expected,smt",
+    [
+        ("a < b < c", "a < b and b < c", "(and (< a b) (< b c))"),
+        (
+            "a < (b or c) < d",
+            "a < (b or c) and (b or c) < d",
+            "(and (< a (or b c)) (< (or b c) d))",
+        ),
+        (
+            "a < (b == c) < d",
+            "a < (b == c) and (b == c) < d",
+            "(and (< a (= b c)) (< (= b c) d))",
+        ),
+        (
+            "(a < b < c) == d",
+            "(a < b and b < c) == d",
+            "(= (and (< a b) (< b c)) d)",
+        ),
+    ],
+)
+def test_precedence(lang, source, expected, smt):
+    code = f"def f(a: bool, b: bool, c: bool, d: bool) -> bool:\n    return {source}\n"
     settings = _get_all_settings(Mock(indent=4, extension=False))[lang]
-    output = _transpile([Path("test.py")], [source], settings)[0][0]
+    output = _transpile([Path("test.py")], [code], settings)[0][0]
     if lang == "smt":
-        assert "(= (and (< a b) (< b c)) d)" in output
-    else:
-        output = output.replace(" and ", "&&").replace(" && ", "&&")
-        assert "(a < b&&b < c) == d" in output
+        assert smt in output
+        return
+    # The operators have the same relative precedence as in Python. Parse the
+    # generated expression to check that no parentheses are missing.
+    generated = re.search(r"(?:return|Bool :=) (.*?)[;}]*$", output, re.MULTILINE)[1]
+    generated = generated.replace("&&", " and ").replace("||", " or ")
+    assert ast.dump(ast.parse(generated)) == ast.dump(ast.parse(expected))
