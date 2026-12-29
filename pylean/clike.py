@@ -78,6 +78,9 @@ def lean_symbol(node):
 
 
 class CLikeTranspiler(CommonCLikeTranspiler):
+    # BoolOp and IfExp are always parenthesized
+    _needs_parentheses = (ast.Compare,)
+
     def __init__(self):
         super().__init__()
         CommonCLikeTranspiler._type_map = LEAN_TYPE_MAP

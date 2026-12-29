@@ -44,6 +44,9 @@ def smt_symbol(node):
 
 
 class CLikeTranspiler(CommonCLikeTranspiler):
+    # symbolic expressions are always parenthesized
+    _needs_parentheses = ()
+
     CONTAINER_TYPE_MAP = {
         "List": "Seq",
         "Tuple": "Array",
