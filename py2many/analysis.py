@@ -30,10 +30,18 @@ def add_imports(node):
     return ImportTransformer().visit(node)
 
 
+def is_pure_builtin(node: ast.Call) -> bool:
+    name = get_id(node.func)
+    scopes = getattr(node, "scopes", None)
+    is_redefined = scopes and scopes.find(name)
+    return name in PURE_BUILTINS and not is_redefined
+
+
 def has_side_effects(node) -> bool:
+    """Attributes and subscripts have none: properties and __getitem__ aren't supported"""
     return any(
         isinstance(n, (ast.Await, ast.NamedExpr, ast.Yield))
-        or (isinstance(n, ast.Call) and get_id(n.func) not in PURE_BUILTINS)
+        or (isinstance(n, ast.Call) and not is_pure_builtin(n))
         for n in ast.walk(node)
     )
 
