@@ -1,0 +1,18 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn test_() -> i32 {
+    let a: Vec<i32> = [1i32, 2, 3]
+    return a[1u64]
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let b: i32 = test_()
+        assert b == 2
+        py_print("OK")
+    }
+}

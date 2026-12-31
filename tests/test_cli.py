@@ -121,6 +121,14 @@ INVOKER = {
     ],
 }
 
+if find_executable("blood"):
+    INVOKER["blood"] = [
+        "../../scripts/blood-runner.sh",
+        "run",
+    ]
+else:
+    COMPILERS["blood"] = ["blood"]
+
 # kscript requires a KOTLIN_HOME.
 # If it isnt present, set compilation using kotlinc which should also be missing,
 # which will cause Kotlin cases to be skipped.

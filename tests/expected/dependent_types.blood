@@ -1,0 +1,67 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub type Uid = i32 where 0 < self && self < 1000
+
+impl std.Show for Uid {
+    fn show(x: Uid, mut s: str) {
+        let v: i32 = x
+        s.push("$v")
+    }
+}
+
+pub type Score = i32 where 0 <= self && self <= 100
+
+impl std.Show for Score {
+    fn show(x: Score, mut s: str) {
+        let v: i32 = x
+        s.push("$v")
+    }
+}
+
+pub type SmallUid = i32 where (self > 0 && self < 1000)
+
+impl std.Show for SmallUid {
+    fn show(x: SmallUid, mut s: str) {
+        let v: i32 = x
+        s.push("$v")
+    }
+}
+
+pub fn get_uid(u: Uid) -> i32 {
+    return u
+}
+
+pub fn make_uid() -> Uid {
+    return 42
+}
+
+pub fn score_to_uid(s: Score) -> Uid {
+    return (s + 1)
+}
+
+pub fn show_small_uid(u: SmallUid) -> i32 {
+    return u
+}
+
+pub fn main_func() needs { std.sys.Stdio } {
+    let u: Uid = 42
+    let s: Score = 85
+    py_print("${u}")
+    py_print("${s}")
+    py_print("${get_uid(42)}")
+    py_print("${get_uid(u)}")
+    py_print("${get_uid(make_uid())}")
+    let u2: Uid = score_to_uid(s)
+    py_print("${u2}")
+    py_print("${show_small_uid(99)}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        main_func()
+    }
+}

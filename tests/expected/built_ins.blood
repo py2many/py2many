@@ -1,0 +1,27 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn default_builtins() {
+    let a: str = ""
+    let b: bool = false
+    let c: i32 = 0
+    let d: f64 = 0.0
+    assert a == ""
+    assert b == false
+    assert c == 0
+    assert d == 0.0
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let a: i32 = std.num.max(1, 2)
+        py_print("${a}")
+        let b: i32 = std.num.min(1, 2)
+        py_print("${b}")
+        let c: i32 = (std.f64.min(1.0, 2.0)).to_i32()
+        py_print("${c}")
+    }
+}

@@ -1,0 +1,31 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn equation(x: i32, y: i32) -> bool {
+    return (x > 2 && y < 10 && (x + (2 * y)) == 7)
+}
+
+pub fn fequation(z: f64) -> bool {
+    let diff: f64 = ((7.0 * z) - 1.0)
+    return (-0.001 < diff && diff < 0.001)
+}
+
+pub fn main_func() needs { std.sys.Stdio } {
+    let x: i32 = 7
+    let y: i32 = 0
+    let z: f64 = 0.142857
+    assert equation(x, y)
+    assert fequation(z)
+    py_print("${x}")
+    py_print("${y}")
+    py_print("${z}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        main_func()
+    }
+}

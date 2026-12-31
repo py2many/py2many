@@ -1,0 +1,16 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn main_func() needs { std.sys.Stdio } {
+    let a: i32 = (std.f64.pow(2.0, 4.0)).to_i32()
+    py_print("${a}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        main_func()
+    }
+}

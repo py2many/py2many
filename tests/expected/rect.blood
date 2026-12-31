@@ -1,0 +1,32 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+// This file implements a rectangle class
+
+@derive(Copy, Eq)
+pub struct Rectangle {
+    pub height: i32,
+    pub length: i32,
+}
+
+pub fn Rectangle.is_square(this: Rectangle) -> bool {
+    return this.height == this.length
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    let r: Rectangle = Rectangle { height: 1, length: 1 }
+    assert r.is_square()
+    r = Rectangle { height: 1, length: 2 }
+    assert !(r.is_square())
+    py_print("${r.height}")
+    py_print("${r.length}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

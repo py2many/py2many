@@ -1,0 +1,24 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn demorgan(a: bool, b: bool) -> bool {
+    return (a && b) == !((!(a) || !(b)))
+}
+
+pub fn main_func() needs { std.sys.Stdio } {
+    for __b0 in [false, true] {
+        for __b1 in [false, true] {
+            assert demorgan(__b0, __b1)
+        }
+    }
+    py_print("proven")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        main_func()
+    }
+}

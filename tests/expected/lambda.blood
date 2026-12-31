@@ -1,0 +1,16 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    let myfunc: fn(i32, i32) -> i32 = { (x: i32, y: i32) -> i32 => (x + y) }
+    py_print("${myfunc(1, 2)}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

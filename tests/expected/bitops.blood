@@ -1,0 +1,28 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn main_func() needs { std.sys.Stdio } {
+    let ands: Vec<bool> = []
+    let ors: Vec<bool> = []
+    let xors: Vec<bool> = []
+    for a in [false, true] {
+        for b in [false, true] {
+            ands.push((a && b))
+            ors.push((a || b))
+            xors.push((a != b))
+        }
+    }
+    assert ands == [false, false, false, true]
+    assert ors == [false, true, true, true]
+    assert xors == [false, true, true, false]
+    py_print("OK")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        main_func()
+    }
+}

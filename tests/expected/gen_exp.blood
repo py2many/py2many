@@ -1,0 +1,18 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    let gen = [(x * x) for x in 0i32..5i32]
+    for val in gen {
+        py_print("${val}")
+    }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

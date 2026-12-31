@@ -1,0 +1,53 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_trap<T>() -> T {
+    assert false
+    return py_trap()
+}
+
+priv fn py_map_get<K: std.Eq + std.Hash, V: std.Clone>(m: Map<K, V>, k: K) -> V {
+    return match m.get_cloned(k) {
+        .Some(v) => v,
+        .None => py_trap(),
+    }
+}
+
+pub fn implicit_keys() -> bool {
+    let CODES: Map<str, i32> = { let __m = Map.new(); __m.insert("KEY", 1); __m }
+    return (CODES).contains("KEY")
+}
+
+pub fn explicit_keys() -> bool {
+    let CODES: Map<str, i32> = { let __m = Map.new(); __m.insert("KEY", 1); __m }
+    return (CODES).contains("KEY")
+}
+
+pub fn dict_values() -> bool {
+    let CODES: Map<str, i32> = { let __m = Map.new(); __m.insert("KEY", 1); __m }
+    return (CODES.values()).contains(1)
+}
+
+pub fn return_dict_index_str(key: str) -> i32 {
+    let CODES: Map<str, i32> = { let __m = Map.new(); __m.insert("KEY", 1); __m }
+    return py_map_get(CODES, key)
+}
+
+pub fn return_dict_index_int(key: i32) -> str {
+    let CODES: Map<i32, str> = { let __m = Map.new(); __m.insert(1, "one"); __m }
+    return py_map_get(CODES, key)
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        assert implicit_keys()
+        assert explicit_keys()
+        assert dict_values()
+        assert return_dict_index_str("KEY") == 1
+        assert return_dict_index_int(1) == "one"
+        py_print("OK")
+    }
+}

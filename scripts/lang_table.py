@@ -38,6 +38,7 @@ KEY_CASES = [
 # Extension -> display name, mirroring py2many/registry.py.
 EXT_TO_LANGUAGE = {
     ".py": "Python",
+    ".blood": "Blood",
     ".cpp": "C++",
     ".rs": "Rust",
     ".jl": "Julia",

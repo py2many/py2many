@@ -1,0 +1,22 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    py_print("b")
+    py_print("2 b")
+    let a: f64 = 2.1
+    py_print("${a}")
+    let b: f64 = 2.1
+    py_print("${b}")
+    let c: bool = true
+    py_print("${(if c { "True" } else { "False" })}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

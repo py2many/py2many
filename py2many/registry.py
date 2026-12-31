@@ -8,6 +8,7 @@ from .rewriters import InferredAnnAssignRewriter
 
 CI = os.environ.get("CI", "0")
 if CI in ["1", "true"]:  # pragma: no cover
+    from .pyblood import settings as blood_settings
     from .pycpp import settings as cpp_settings
     from .pyd import settings as dlang_settings
     from .pydart import settings as dart_settings
@@ -23,6 +24,7 @@ if CI in ["1", "true"]:  # pragma: no cover
     from .pyzig import settings as zig_settings
 else:
     try:  # pragma: no cover
+        from .pyblood import settings as blood_settings
         from .pycpp import settings as cpp_settings
         from .pyd import settings as dlang_settings
         from .pydart import settings as dart_settings
@@ -37,6 +39,7 @@ else:
         from .pyv import settings as vlang_settings
         from .pyzig import settings as zig_settings
     except ImportError:
+        from pyblood import settings as blood_settings
         from pycpp import settings as cpp_settings
         from pyd import settings as dlang_settings
         from pydart import settings as dart_settings
@@ -69,6 +72,7 @@ def python_settings(args, env=os.environ):
 
 ALL_SETTINGS = {
     "python": python_settings,
+    "blood": blood_settings,
     "cpp": cpp_settings,
     "rust": rust_settings,
     "julia": julia_settings,

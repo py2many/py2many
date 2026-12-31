@@ -1,0 +1,72 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_fmt_vec_str(xs: Vec<str>) -> str {
+    let out = "["
+    let first = true
+    for x in xs {
+        if !first {
+            out.push(", ")
+        }
+        out.push("'$x'")
+        first = false
+    }
+    out.push("]")
+    return out
+}
+
+priv fn py_str_capitalize(s: str) -> str {
+    if s.is_empty() {
+        return ""
+    }
+    let lower = std.text.lower(s)
+    let first = std.text.upper(lower[0u64..1u64])
+    let rest = lower[1u64..lower.len()]
+    return std.text.concat(first, rest)
+}
+
+priv fn py_str_all_bytes(s: str, pred: |u8| -> bool) -> bool {
+    if s.is_empty() {
+        return false
+    }
+    for i in 0u64..s.len() {
+        if !pred(s.byte(i)) {
+            return false
+        }
+    }
+    return true
+}
+
+pub fn str_methods() needs { std.sys.Stdio } {
+    let s: str = "  Hello World  "
+    py_print("${std.text.lower(s)}")
+    py_print("${std.text.upper(s)}")
+    py_print("${py_str_capitalize(s)}")
+    py_print("${std.text.trim(s)}")
+    py_print("${std.text.trim_start(s)}")
+    py_print("${std.text.trim_end(s)}")
+    let parts: Vec<str> = std.text.split_whitespace(s)
+    py_print("${py_fmt_vec_str(parts)}")
+    let joined = std.text.join(["a", "b", "c"], "-")
+    py_print("${joined}")
+    py_print("${(try { std.text.find(s, "World")?.to_i32() } catch { _ => -1 })}")
+    py_print("${std.text.replace(s, "World", "Vlang")}")
+    if py_str_all_bytes("123", { b => std.text.is_ascii_digit(b) }) {
+        py_print("digit")
+    }
+    if py_str_all_bytes("abc", { b => std.text.is_ascii_alpha(b) }) {
+        py_print("alpha")
+    }
+    if py_str_all_bytes("   ", { b => std.text.is_ascii_space(b) }) {
+        py_print("space")
+    }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        str_methods()
+    }
+}

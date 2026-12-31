@@ -1,0 +1,36 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+@derive(Copy, Eq)
+pub struct BankAccount {
+    pub balance: i32,
+}
+
+pub fn BankAccount.new(balance: i32) -> BankAccount
+    requires balance >= 0
+    ensures { r => r.balance >= 0 }
+{
+    return BankAccount { balance: balance }
+}
+
+pub fn BankAccount.deposit(this: BankAccount, amount: i32) -> BankAccount
+    requires this.balance >= 0 && amount > 0
+    ensures { r => r.balance >= 0 }
+{
+    return BankAccount.new((this.balance + amount))
+}
+
+pub fn main_func() needs { std.sys.Stdio } {
+    let acct: BankAccount = BankAccount.new(10)
+    let acct2 = acct.deposit(5)
+    py_print("${acct2.balance}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        main_func()
+    }
+}

@@ -1,0 +1,21 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn compare_assert(a: i32, b: i32) {
+    assert a == b
+    assert !(0i32 == 1i32)
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        assert true
+        assert !(false)
+        compare_assert(1, 1)
+        assert true
+        assert true
+        py_print("OK")
+    }
+}

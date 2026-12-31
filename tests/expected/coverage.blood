@@ -1,0 +1,105 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_slice_contains<T: std.Eq>(xs: [T], target: T) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn inline_pass() {}
+
+pub fn inline_ellipsis() {}
+
+pub fn indexing() -> i32 {
+    let sum: i32 = 0
+    let a: Vec<i32> = []
+    for i in 0i32..10i32 {
+        a.push(i)
+        sum = (sum + a[(i).to_u64()])
+    }
+    return sum
+}
+
+pub fn infer_bool(code: i32) -> bool {
+    return py_slice_contains([1i32, 2, 4], code)
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    let a1: i32 = 10
+    let b1: i32 = 15
+    let b2: i32 = 15
+    assert b1 == 15
+    assert b2 == 15
+    let b9: i32 = 2
+    let b10: i32 = 2
+    assert b9 == b10
+    let a2: f64 = 2.1
+    py_print("${a2}")
+    for i in 0i32..10i32 {
+        py_print("${i}")
+    }
+    let i: i32 = 0
+    while i < 10 {
+        py_print("${i}")
+        i = i + (2)
+    }
+    let a3: i32 = -(a1)
+    let a4: i32 = (a3 + a1)
+    py_print("${a4}")
+    let t1 = (if a1 > 5 { 10i32 } else { 5 })
+    assert t1 == 10
+    let sum1: i32 = indexing()
+    py_print("${sum1}")
+    let a5: Vec<i32> = [1i32, 2, 3]
+    py_print("${(a5).len().to_i32()}")
+    let a9: Vec<str> = ["a", "b", "c", "d"]
+    py_print("${(a9).len().to_i32()}")
+    let a7: Map<str, i32> = { let __m = Map.new(); __m.insert("a", 1); __m.insert("b", 2); __m }
+    py_print("${(a7).len().to_i32()}")
+    let a8: bool = true
+    if a8 {
+        py_print("true")
+    } else if a4 > 0 {
+        py_print("never get here")
+    }
+    if a1 == 11 {
+        py_print("false")
+    } else {
+        py_print("true")
+    }
+    if Option.Some(1i32) != .None {
+        py_print("World is sane")
+    }
+    py_print("${(if true { "True" } else { "False" })}")
+    if true {
+        a1 = (a1 + 1)
+    }
+    assert a1 == 11
+    if true {
+        py_print("true")
+    }
+    inline_pass()
+    let s: str = "1    2"
+    py_print("${s}")
+    assert infer_bool(1)
+    let _escape_quotes: str = " foo \"bar\" baz "
+    assert "aaabbccc".contains("bbc")
+    assert (1i32 != 0)
+    let __tmp_0 = 1i32
+    let __tmp_1 = 3i32
+    let _c1 = __tmp_0
+    let _c2 = __tmp_1
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

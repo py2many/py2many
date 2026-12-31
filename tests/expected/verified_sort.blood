@@ -1,0 +1,103 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+@derive(Copy, Eq)
+pub struct BankAccount {
+    pub balance: i32,
+}
+
+pub fn BankAccount.new(balance: i32) -> BankAccount
+    requires balance >= 0
+    ensures { r => r.balance >= 0 }
+{
+    return BankAccount { balance: balance }
+}
+
+pub fn BankAccount.deposit(this: BankAccount, amount: i32) -> BankAccount
+    requires this.balance >= 0 && amount > 0
+    ensures { r => r.balance >= 0 && r.balance == (this.balance + amount) }
+{
+    return BankAccount.new((this.balance + amount))
+}
+
+pub fn safe_sqrt(n: i32) -> i32
+    requires n >= 0
+{
+    let i: i32 = 0
+    while (i * i) <= n {
+        i = (i + 1)
+    }
+    return (i - 1)
+}
+
+test "sqrt_of_9" {
+    assert safe_sqrt(9) == 3
+}
+
+pub fn merge(left: Vec<i32>, right: Vec<i32>) -> Vec<i32> {
+    let result: Vec<i32> = []
+    let i: i32 = 0
+    let j: i32 = 0
+    while (i < (left).len().to_i32() && j < (right).len().to_i32()) {
+        if left[(i).to_u64()] <= right[(j).to_u64()] {
+            result.push(left[(i).to_u64()])
+            i = (i + 1)
+        } else {
+            result.push(right[(j).to_u64()])
+            j = (j + 1)
+        }
+    }
+    while i < (left).len().to_i32() {
+        result.push(left[(i).to_u64()])
+        i = (i + 1)
+    }
+    while j < (right).len().to_i32() {
+        result.push(right[(j).to_u64()])
+        j = (j + 1)
+    }
+    return result
+}
+
+pub fn take(xs: Vec<i32>, n: i32) -> Vec<i32> {
+    let out: Vec<i32> = []
+    let i: i32 = 0
+    while i < n {
+        out.push(xs[(i).to_u64()])
+        i = (i + 1)
+    }
+    return out
+}
+
+pub fn drop(xs: Vec<i32>, n: i32) -> Vec<i32> {
+    let out: Vec<i32> = []
+    let i: i32 = n
+    while i < (xs).len().to_i32() {
+        out.push(xs[(i).to_u64()])
+        i = (i + 1)
+    }
+    return out
+}
+
+pub fn sort_u64(arr: Vec<i32>) -> Vec<i32> {
+    if (arr).len().to_i32() <= 1 {
+        return arr.clone()
+    }
+    let mid: i32 = ((arr).len().to_i32() / 2)
+    let left: Vec<i32> = sort_u64(take(arr, mid))
+    let right: Vec<i32> = sort_u64(drop(arr, mid))
+    return merge(left, right)
+}
+
+test "concrete_example" {
+    assert sort_u64([3i32, 1, 4, 1, 5, 9, 2, 6]) == [1i32, 1, 2, 3, 4, 5, 6, 9]
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let acct: BankAccount = BankAccount.new(10)
+        py_print("${acct.balance}")
+    }
+}
