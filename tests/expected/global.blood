@@ -1,0 +1,40 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_slice_contains<T: std.Eq>(xs: [T], target: T) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    return false
+}
+
+pub const code_0: i32 = 0
+
+pub const code_1: i32 = 1
+
+pub const l_a: [i32; 2] = [code_0, code_1]
+
+pub const code_a: str = "a"
+
+pub const code_b: str = "b"
+
+pub const l_b: [str; 2] = [code_a, code_b]
+
+pub fn main() {
+    provide { std.sys.Host } {
+        for i in l_a {
+            py_print("${i}")
+        }
+        for j in l_b {
+            py_print("${j}")
+        }
+        if py_slice_contains(["a", "b"], "a") {
+            py_print("OK")
+        }
+    }
+}

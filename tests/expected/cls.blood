@@ -1,0 +1,20 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+@derive(Copy, Eq)
+pub struct Foo {}
+
+pub fn Foo.bar(this: Foo) -> str {
+    return "a"
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let f: Foo = Foo {}
+        let b = f.bar()
+        py_print("${b}")
+    }
+}

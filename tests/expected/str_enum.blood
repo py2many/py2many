@@ -1,0 +1,29 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub enum Colors {
+    RED,
+    GREEN,
+    BLUE,
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    let color_map: Map<Colors, str> = { let __m = Map.new(); __m.insert(Colors.RED, "1"); __m.insert(Colors.GREEN, "2"); __m.insert(Colors.BLUE, "3"); __m }
+    let a: Colors = Colors.GREEN
+    if a == Colors.GREEN {
+        py_print("green")
+    } else {
+        py_print("Not green")
+    }
+    py_print("${(color_map).len().to_i32()}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

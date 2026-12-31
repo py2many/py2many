@@ -1,0 +1,12 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        py_print("Hello world!")
+        py_print("Hello world!")
+    }
+}

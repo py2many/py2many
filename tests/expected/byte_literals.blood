@@ -1,0 +1,15 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        assert [102u8, 111u8, 111u8] != [98u8, 97u8, 114u8]
+        assert [34u8] == [34u8]
+        assert [39u8] == [39u8]
+        assert [187u8, 102u8, 111u8, 111u8] == [187u8, 102u8, 111u8, 111u8]
+        py_print("OK")
+    }
+}

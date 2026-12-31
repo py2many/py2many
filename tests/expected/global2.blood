@@ -1,0 +1,28 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub const code_0: i32 = 0
+
+pub const code_1: i32 = 1
+
+pub const code_a: str = "a"
+
+pub const code_b: str = "b"
+
+priv fn l_b() -> Set<str> {
+    return { let __s = Set.new(); __s.insert(code_a.clone()); __s }
+}
+
+priv fn l_c() -> Map<str, i32> {
+    return { let __m = Map.new(); __m.insert(code_b.clone(), code_0); __m }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        assert (l_b()).contains("a")
+        py_print("OK")
+    }
+}

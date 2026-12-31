@@ -1,0 +1,18 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn do_unsupported() needs { std.sys.Stdio } {
+    let a: i32 = 1
+    // unsupported DictComp
+    let b: bool = (a != 0)
+    py_print("${(if b { "True" } else { "False" })}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        do_unsupported()
+    }
+}

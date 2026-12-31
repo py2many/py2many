@@ -1,0 +1,55 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_trap<T>() -> T {
+    assert false
+    return py_trap()
+}
+
+@derive(Copy, Eq)
+pub struct Packet {
+    pub val: f64,
+}
+
+@derive(Copy, Eq)
+pub enum Register {
+    PACKET(Packet),
+    VALUE(i32),
+}
+
+pub fn Register.packet(this: Register) -> Packet {
+    return match this {
+        Register.PACKET(val) => val,
+        _ => py_trap(),
+    }
+}
+
+pub fn Register.is_packet(this: Register) -> bool {
+    return this is Register.PACKET(_)
+}
+
+pub fn Register.value(this: Register) -> i32 {
+    return match this {
+        Register.VALUE(val) => val,
+        _ => py_trap(),
+    }
+}
+
+pub fn Register.is_value(this: Register) -> bool {
+    return this is Register.VALUE(_)
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let a = Register.VALUE(10)
+        assert a.is_value()
+        a.value()
+        let b = Register.PACKET(Packet { val: 1.3 })
+        assert b.is_packet()
+        b.packet()
+        py_print("OK")
+    }
+}

@@ -1,0 +1,30 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_trap<T>() -> T {
+    assert false
+    return py_trap()
+}
+
+priv fn py_map_get<K: std.Eq + std.Hash, V: std.Clone>(m: Map<K, V>, k: K) -> V {
+    return match m.get_cloned(k) {
+        .Some(v) => v,
+        .None => py_trap(),
+    }
+}
+
+pub fn nested_containers() -> bool {
+    let CODES: Map<str, Vec<i32>> = { let __m = Map.new(); __m.insert("KEY", [1i32, 3]); __m }
+    return (py_map_get(CODES, "KEY")).contains(1)
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        if nested_containers() {
+            py_print("OK")
+        }
+    }
+}

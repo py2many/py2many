@@ -60,6 +60,7 @@ Homepage = "https://github.com/adsharma/py2many"
 [tool.setuptools]
 packages = [
     "py2many",
+    "py2many.pyblood",
     "py2many.pycpp",
     "py2many.pyd",
     "py2many.pydart",
@@ -77,6 +78,7 @@ packages = [
 
 [tool.setuptools.package-dir]
 "py2many" = "py2many"
+"py2many.pyblood" = "pyblood"
 "py2many.pycpp" = "pycpp"
 "py2many.pyd" = "pyd"
 "py2many.pydart" = "pydart"

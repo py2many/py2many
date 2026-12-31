@@ -1,0 +1,37 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn comb_sort(mut seq: Vec<i32>) -> Vec<i32> {
+    let gap = (seq).len().to_i32()
+    let swap: bool = true
+    while (gap > 1 || swap) {
+        gap = std.num.max(1, std.f64.floor(((gap).to_f64() / 1.25)).to_i32())
+        swap = false
+        for i in 0i32..((seq).len().to_i32() - gap) {
+            if seq[(i).to_u64()] > seq[((i + gap)).to_u64()] {
+                if true {
+                    let __tmp_0 = seq[((i + gap)).to_u64()]
+                    let __tmp_1 = seq[(i).to_u64()]
+                    let __tmp1 = __tmp_0
+                    let __tmp2 = __tmp_1
+                    seq[(i).to_u64()] = __tmp1
+                    seq[((i + gap)).to_u64()] = __tmp2
+                }
+                swap = true
+            }
+        }
+    }
+    return seq.clone()
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let unsorted: Vec<i32> = [14i32, 11, 19, 5, 16, 10, 19, 12, 5, 12]
+        let expected: Vec<i32> = [5i32, 5, 10, 11, 12, 12, 14, 16, 19, 19]
+        assert comb_sort(mut unsorted) == expected
+        py_print("OK")
+    }
+}

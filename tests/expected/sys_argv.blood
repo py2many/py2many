@@ -1,0 +1,35 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_argv() -> Vec<str> needs { std.sys.Env } {
+    let out: Vec<str> = []
+    let a0 = match std.os.argv0_bytes() {
+        .Some(b) => try { b.to_str()? } catch { _ => "" },
+        .None => "",
+    }
+    out.push(a0)
+    for a in std.os.args() {
+        out.push(a.clone())
+    }
+    return out
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let a: Vec<str> = py_argv()
+        let cmd: str = a[0u64]
+        if cmd == "dart" {
+
+        } else {
+            assert cmd.contains("sys_argv")
+        }
+        if (a).len().to_i32() > 1 {
+            py_print("${a[1u64]}")
+        } else {
+            py_print("OK")
+        }
+    }
+}

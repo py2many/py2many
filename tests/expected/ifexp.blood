@@ -1,0 +1,26 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+priv fn py_slice_contains<T: std.Eq>(xs: [T], target: T) -> bool {
+    for x in xs {
+        if x == target {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn show() needs { std.sys.Stdio } {
+    let a: i32 = 1
+    let b = (if py_slice_contains([2i32, 3], a) { 2i32 } else { 3 })
+    py_print("${b}")
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        show()
+    }
+}

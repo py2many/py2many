@@ -1,0 +1,65 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn for_with_break() needs { std.sys.Stdio } {
+    for i in 0i32..4i32 {
+        if i == 2 {
+            break
+        }
+        py_print("${i}")
+    }
+}
+
+pub fn for_with_continue() needs { std.sys.Stdio } {
+    for i in 0i32..4i32 {
+        if i == 2 {
+            continue
+        }
+        py_print("${i}")
+    }
+}
+
+pub fn for_with_else() needs { std.sys.Stdio } {
+    let has_break: bool = false
+    for i in 0i32..4i32 {
+        py_print("${i}")
+    }
+    if has_break != true {
+        py_print("OK")
+    }
+}
+
+pub fn while_with_break() needs { std.sys.Stdio } {
+    let i: i32 = 0
+    while true {
+        if i == 2 {
+            break
+        }
+        py_print("${i}")
+        i = (i + 1)
+    }
+}
+
+pub fn while_with_continue() needs { std.sys.Stdio } {
+    let i: i32 = 0
+    while i < 5 {
+        i = (i + 1)
+        if i == 2 {
+            continue
+        }
+        py_print("${i}")
+    }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        for_with_break()
+        for_with_continue()
+        for_with_else()
+        while_with_break()
+        while_with_continue()
+    }
+}

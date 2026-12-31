@@ -1,0 +1,12 @@
+namespace main
+
+priv fn py_print(s: str) needs { std.sys.Stdio } {
+    try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
+}
+
+pub fn main() {
+    provide { std.sys.Host } {
+        let a: i32 = 10
+        py_print("${std.text.join(["hello ", "${(a + 1)}", " world"], "")}")
+    }
+}

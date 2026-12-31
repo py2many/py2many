@@ -601,9 +601,9 @@ class SelfMutatingMethodRewriter(ast.NodeTransformer):
     def __init__(self, language: str):
         super().__init__()
         # Python keeps in-place mutation; Rust expresses it natively via a
-        # ``&mut self`` receiver.  The remaining backends get the functional
-        # rewrite.
-        self._enable = language in {"lean", "smt"}
+        # ``&mut self`` receiver.  Lean, SMT, and Blood (for postconditions where
+        # ``self`` refers to pre-call state) get the functional rewrite.
+        self._enable = language in {"lean", "smt", "blood"}
         self._class_name = None
         self._class_fields = []
 
@@ -730,8 +730,8 @@ class CheckerBlockRemover(ast.NodeTransformer):
         return False
 
     def visit_Module(self, node: ast.Module) -> ast.Module:
-        if self._language == "lean":
-            return node  # Lean handles CHECKER blocks itself
+        if self._language in {"lean", "blood"}:
+            return node  # Lean and Blood handle CHECKER blocks themselves
         self._checker_import_verified = self._is_checker_import_from_spec(node)
         self.generic_visit(node)
         return node

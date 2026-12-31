@@ -36,7 +36,7 @@ See [LANGUAGES.md](LANGUAGES.md) for current status of each language.
 
 **Production Ready**: **Python to C++** transpilation (C++14 historically supported, C++17+ required for advanced features).
 
-**Beta Support**: Python to Lean, Python to Julia, Python to Kotlin, Python to Nim, Python to Go, Python to Dart, Python to V, and Python to D transpilation.
+**Beta Support**: Python to Blood, Python to Lean, Python to Julia, Python to Kotlin, Python to Nim, Python to Go, Python to Dart, Python to V, and Python to D transpilation.
 
 **Experimental Support**: Python to Zig and Python to Mojo transpilation (early stage, limited feature coverage).
 
@@ -107,6 +107,9 @@ uvx py2many --mylang test.py
 # Python to Rust
 py2many --rust tests/cases/fib.py
 
+# Python to Blood
+py2many --blood tests/cases/fib.py
+
 # Python to C++
 py2many --cpp tests/cases/fib.py
 
@@ -140,6 +143,9 @@ clang tests/expected/fib.cpp
 
 # Run Rust
 ./scripts/rust-runner.sh run tests/expected/fib.rs
+
+# Run Blood
+./scripts/blood-runner.sh run tests/expected/fib.blood
 
 # Run D
 ldmd2 -run tests/cases/fib.d

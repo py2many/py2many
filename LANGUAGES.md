@@ -3,6 +3,7 @@
 | Python | 67 |  |
 | V | 52 | stdio |
 | Lean | 47 |  |
+| Blood | 41 | stdio |
 | Julia | 41 | stdio |
 | Rust | 41 | math_func, stdio |
 | Go | 40 | stdio |
