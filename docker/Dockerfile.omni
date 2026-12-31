@@ -5,6 +5,7 @@
 # supported on Alpine/musl.
 FROM debian:stable-slim
 
+ARG BLOOD_VERSION=0.0.29
 ARG V_VERSION=0.5.1
 ARG RUST_TOOLCHAIN=stable
 ARG DART_VERSION=3.4.4
@@ -17,7 +18,7 @@ ARG NIM_VERSION=2.0.8
 ARG ZIG_VERSION=0.14.0
 
 ENV HOME=/root \
-    PATH="/root/.venv/bin:/root/.juliaup/bin:/root/go/bin:/usr/local/go/bin:/root/.cargo/bin:/root/.pub-cache/bin:/opt/v:/opt/flutter/bin:/opt/dart-sdk/bin:/opt/julia/bin:/opt/kotlinc/bin:/opt/lean/bin:/opt/zig:${PATH}" \
+    PATH="/root/.venv/bin:/root/.juliaup/bin:/root/go/bin:/usr/local/go/bin:/root/.cargo/bin:/root/.pub-cache/bin:/opt/blood/bin:/opt/v:/opt/flutter/bin:/opt/dart-sdk/bin:/opt/julia/bin:/opt/kotlinc/bin:/opt/lean/bin:/opt/zig:${PATH}" \
     CXX=clang++ \
     CXXFLAGS="-fuse-ld=lld" \
     CLANG_FORMAT_STYLE=Google \
@@ -121,6 +122,10 @@ RUN python3 -m venv "${HOME}/.venv" \
 
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
       | sh -s -- -y --default-toolchain "${RUST_TOOLCHAIN}" --component clippy,rustfmt
+
+RUN curl -fsSL https://blood-lang.org/install.sh \
+      | sh -s -- --version "${BLOOD_VERSION}" --root /opt/blood \
+    && blood --version
 
 RUN curl -fsSL -o /tmp/v.zip "https://github.com/vlang/v/releases/download/${V_VERSION}/v_linux.zip" \
     && unzip -q /tmp/v.zip -d /opt \

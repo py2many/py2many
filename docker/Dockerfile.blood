@@ -1,0 +1,61 @@
+# syntax=docker/dockerfile:1
+#
+# Blood's official Linux binaries require glibc 2.27+ and Clang 16+ (musl is
+# not supported). Keep the focused Blood CI image on Debian like the omni and
+# Julia images.
+FROM debian:stable-slim
+
+ARG BLOOD_VERSION=0.0.29
+
+ENV HOME=/root \
+    PATH="/root/.venv/bin:/opt/blood/bin:${PATH}"
+
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
+      bash \
+      build-essential \
+      ca-certificates \
+      clang \
+      curl \
+      git \
+      lld \
+      python3 \
+      python3-pip \
+      python3-venv \
+      tar \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -fsSL https://blood-lang.org/install.sh \
+      | sh -s -- --version "${BLOOD_VERSION}" --root /opt/blood \
+    && blood --version \
+    && smoke_dir="$(mktemp -d)" \
+    && printf 'Package { name: "smoke", entry: "main.main" }\n' > "${smoke_dir}/package.blood" \
+    && mkdir -p "${smoke_dir}/src" \
+    && printf 'namespace main\npub fn main() { provide { std.sys.Host } { try { std.sys.Stdio.write_out("blood smoke ok\\n")? } catch { _ => () } } }\n' \
+      > "${smoke_dir}/src/main.blood" \
+    && (cd "${smoke_dir}" && blood build main.main -o "${smoke_dir}/smoke" && "${smoke_dir}/smoke") \
+    && rm -rf "${smoke_dir}"
+
+RUN python3 -m venv "${HOME}/.venv" \
+    && source "${HOME}/.venv/bin/activate" \
+    && pip install --upgrade pip \
+    && pip install uv \
+    && uv python install 3.12 \
+    && ln -sf "$(uv python find 3.12)" /usr/local/bin/python3.12 \
+    && python3.12 --version \
+    && pip install \
+      black==24.10.0 \
+      astpretty \
+      cpplint \
+      flake8 \
+      isort==5.13.2 \
+      setuptools \
+      tox
+
+COPY scripts /scripts
+
+COPY docker/entrypoint.sh /entrypoint.sh
+
+ENTRYPOINT ["/entrypoint.sh"]
