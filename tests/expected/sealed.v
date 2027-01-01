@@ -34,9 +34,7 @@ fn main() {
 	a := Register(10)
 	assert a.is_value()
 	a.value()
-	b := Register(Packet{
-		val: 1.3
-	})
+	b := Register(Packet{ val: 1.3 })
 	assert b.is_packet()
 	b.packet()
 	println('OK')
