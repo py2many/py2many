@@ -100,6 +100,26 @@ RUN should_install() { case "${FOCUS}" in ""|all|omni|"${1}") return 0 ;; *) ret
         | sh -s -- -y --default-toolchain "${RUST_TOOLCHAIN}" --component clippy,rustfmt; \
     fi
 
+# Lean 4 is a glibc toolchain, and both `lean` and `lake` locate their
+# installation from their own executable path (IO.appDir / /proc/self/exe).
+# Under plain gcompat that path resolves to /bin/busybox -- gcompat's
+# ld-linux shim *is* busybox -- so Lean's sysroot comes out as "/" and the
+# stdlib search path becomes "//lib/lean"; lake then reports "could not detect
+# the configuration of the Lake installation" or runs "//bin/lean". Install a
+# real glibc loader (same package mojo uses below) so self-detection works and
+# `lake build` behaves like it does on any glibc distro. V 0.5.3 also needs
+# GLIBC_2.34 symbols (e.g. pthread_rwlockattr_setkind_np), which Alpine 3.20's
+# gcompat does not provide, so install the same loader for vlang before it runs.
+ARG GLIBC_VER=2.35-r1
+RUN should_install() { case "${FOCUS}" in ""|all|omni|"${1}") return 0 ;; *) return 1 ;; esac; }; \
+    if should_install lean || should_install vlang; then \
+      curl -fsSL -o "/tmp/glibc-${GLIBC_VER}.apk" "https://github.com/sgerrand/alpine-pkg-glibc/releases/download/${GLIBC_VER}/glibc-${GLIBC_VER}.apk" \
+      && curl -fsSL -o "/tmp/glibc-bin-${GLIBC_VER}.apk" "https://github.com/sgerrand/alpine-pkg-glibc/releases/download/${GLIBC_VER}/glibc-bin-${GLIBC_VER}.apk" \
+      && apk add --no-cache --allow-untrusted --force-overwrite "/tmp/glibc-${GLIBC_VER}.apk" "/tmp/glibc-bin-${GLIBC_VER}.apk" \
+      && rm -f /tmp/glibc-*.apk \
+      && /lib/ld-linux-x86-64.so.2 --version | head -n 1; \
+    fi
+
 RUN should_install() { case "${FOCUS}" in ""|all|omni|"${1}") return 0 ;; *) return 1 ;; esac; }; \
     if should_install vlang; then \
       curl -fsSL -o /tmp/v.zip "https://github.com/vlang/v/releases/download/${V_VERSION}/v_linux.zip" \
@@ -146,24 +166,6 @@ RUN should_install() { case "${FOCUS}" in ""|all|omni|"${1}") return 0 ;; *) ret
       && git config --global --add safe.directory /opt/flutter \
       && flutter config --no-analytics \
       && flutter --version; \
-    fi
-
-# Lean 4 is a glibc toolchain, and both `lean` and `lake` locate their
-# installation from their own executable path (IO.appDir / /proc/self/exe).
-# Under plain gcompat that path resolves to /bin/busybox -- gcompat's
-# ld-linux shim *is* busybox -- so Lean's sysroot comes out as "/" and the
-# stdlib search path becomes "//lib/lean"; lake then reports "could not detect
-# the configuration of the Lake installation" or runs "//bin/lean". Install a
-# real glibc loader (same package mojo uses below) so self-detection works and
-# `lake build` behaves like it does on any glibc distro.
-ARG GLIBC_VER=2.35-r1
-RUN should_install() { case "${FOCUS}" in ""|all|omni|"${1}") return 0 ;; *) return 1 ;; esac; }; \
-    if should_install lean; then \
-      curl -fsSL -o "/tmp/glibc-${GLIBC_VER}.apk" "https://github.com/sgerrand/alpine-pkg-glibc/releases/download/${GLIBC_VER}/glibc-${GLIBC_VER}.apk" \
-      && curl -fsSL -o "/tmp/glibc-bin-${GLIBC_VER}.apk" "https://github.com/sgerrand/alpine-pkg-glibc/releases/download/${GLIBC_VER}/glibc-bin-${GLIBC_VER}.apk" \
-      && apk add --no-cache --allow-untrusted --force-overwrite "/tmp/glibc-${GLIBC_VER}.apk" "/tmp/glibc-bin-${GLIBC_VER}.apk" \
-      && rm -f /tmp/glibc-*.apk \
-      && /lib/ld-linux-x86-64.so.2 --version | head -n 1; \
     fi
 
 ENV MODULAR_HOME=${HOME}/life/.pixi/envs/default/share/max

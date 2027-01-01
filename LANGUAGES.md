@@ -1,6 +1,6 @@
 | Language | Cases | Notable failures |
 | --- | --- | --- |
-| Python | 67 |  |
+| Python | 68 |  |
 | V | 52 | stdio |
 | Lean | 47 |  |
 | Blood | 41 | stdio |
