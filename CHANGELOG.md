@@ -1,12 +1,36 @@
 # Changelog
 
-## [Unreleased]
+## [0.10] - 2027-01-01
 
 ### Added
 
-- New target: Lean transpiler (proof of concept). Transpiles a small subset of
-  Python to [Lean 4](https://lean-lang.org); `hello_world`, `math_func`, `loop`,
-  and `sys_exit` cases transpile, run, and match their Python output.
+- New target: Blood transpiler (`pyblood`) with contract and specification
+  support.
+- New target: Lean transpiler. Transpiles a subset of Python to
+  [Lean 4](https://lean-lang.org), including dependent type support,
+  match expressions, proof-only modules, and verification-grade CHECKER
+  contracts.
+- Match-as-expression transpilation to Rust, V, and Python.
+- Chained comparison support across backends.
+- V sum types for sealed classes and Python `match` statements.
+- Go support for string iteration, `ord`/`chr`, `startswith`, and `endswith`.
+- Spy-ast dialect support with match expression test cases.
+- Additional tests for Blood contracts, chained comparisons, Lean dependent
+  types, the spy dialect, and CLI behavior.
+
+### Improved
+
+- Updated Mojo support through 1.3.0, including mixed-sign integer arithmetic.
+- Updated V support and test expectations for V 0.5.3.
+- Improved Lean verification, postconditions, enum list inference, and
+  self-mutation rewriting.
+- Improved Rust and Lean support for `Annotated` aliases, chained comparisons,
+  and match expressions.
+- Moved to `spy-ast` for parsing (requires spy-ast 0.1.14) and added the
+  `py2many/adt` dependency.
+- CLI: send transpilation diagnostics to stderr and improve stdin, directory,
+  and formatting-failure handling.
+- CI: bump the Lean toolchain to 4.34.1 and `actions/setup-java` to v6.
 
 ## [0.8] - 2025-02-19
 
