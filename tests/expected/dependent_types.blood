@@ -4,7 +4,7 @@ priv fn py_print(s: str) needs { std.sys.Stdio } {
     try { std.sys.Stdio.write_out("$s\n")? } catch { _ => () }
 }
 
-pub type Uid = i32 where 0 < self && self < 1000
+pub type Uid = i32 where (0 < self && self < 1000)
 
 impl std.Show for Uid {
     fn show(x: Uid, mut s: str) {
@@ -13,7 +13,7 @@ impl std.Show for Uid {
     }
 }
 
-pub type Score = i32 where 0 <= self && self <= 100
+pub type Score = i32 where (0 <= self && self <= 100)
 
 impl std.Show for Score {
     fn show(x: Score, mut s: str) {
