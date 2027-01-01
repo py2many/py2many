@@ -971,10 +971,13 @@ class BloodTranspiler(CLikeTranspiler):
                             ret = f"{ret}.clone()"
             if fndef and fndef.returns:
                 return_type = self._typename_from_annotation(fndef, attr="returns")
-                value_type = get_inferred_blood_type(node.value)
+                value_type = self._typename_from_annotation(node.value)
+                if not value_type or value_type == "_":
+                    value_type = get_inferred_blood_type(node.value)
                 if (
                     return_type != value_type
                     and value_type is not None
+                    and value_type != "_"
                     and return_type in BLOOD_NUMERIC_TYPES
                     and value_type in BLOOD_NUMERIC_TYPES
                     and return_type not in self._dependent_types
