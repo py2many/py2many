@@ -4,6 +4,7 @@ from typing import Any
 
 from py2many.ast_helpers import get_id
 from py2many.helpers import get_ann_repr
+from py2many.scope import ScopeList
 
 from .pyjl_vars import SEP
 
@@ -78,9 +79,7 @@ class JuliaBoolOpRewriter(ast.NodeTransformer):
 
         annotation = getattr(node.test, "annotation", None)
         ann_id = get_ann_repr(annotation, sep=SEP)
-        if not isinstance(node.test, ast.Compare) and not isinstance(
-            node.test, ast.UnaryOp
-        ):
+        if not isinstance(node.test, (ast.Compare, ast.UnaryOp, ast.BoolOp)):
             if ann_id:
                 if ann_id != "bool":
                     if ann_id == "int" or ann_id == "float":
@@ -113,16 +112,17 @@ class JuliaBoolOpRewriter(ast.NodeTransformer):
                 node.test = self._build_runtime_comparison(node)
 
     def _build_compare(self, node, ops, comp_values):
+        scopes = getattr(node, "scopes", None) or ScopeList()
         for comp_value in comp_values:
             ast.fix_missing_locations(comp_value)
-            comp_value.scopes = node.scopes
+            comp_value.scopes = scopes
         return ast.Compare(
             left=node,
             ops=ops,
             comparators=comp_values,
             lineno=node.lineno,
             col_offset=node.col_offset,
-            scopes=node.scopes,
+            scopes=scopes,
         )
 
     def _build_runtime_comparison(self, node):
