@@ -8,7 +8,6 @@ import spy_ast.ast as ast
 from py2many.cli import _get_all_settings, _transpile
 from py2many.exceptions import AstNotImplementedError
 from py2many.rewriters import ChainedCompareRewriter
-from py2many.scope import add_scope_context
 
 LANGS = sorted(set(_get_all_settings(Mock(indent=4))) - {"python"})
 
@@ -42,11 +41,24 @@ def test_python_is_unchanged():
     assert rewrite("a < f() < c", "python") == "a < f() < c"
 
 
-def test_redefined_builtin_is_rejected():
-    tree = ast.parse("def len(x):\n    return next(x)\n\ny = 0 < len(x) < 9")
-    add_scope_context(tree)
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def len(x):\n    return next(x)\n\ny = 0 < len(x) < 9",
+        "def f(a, b, c):\n    len = lambda x: 1\n    return a < len(b) < c",
+        "def f(a, b, c, len):\n    return a < len(b) < c",
+        "from foo import len\n\ndef f(a, b, c):\n    return a < len(b) < c",
+    ],
+)
+def test_redefined_builtin_is_rejected(source):
+    settings = _get_all_settings(Mock(indent=4, extension=False))["cpp"]
     with pytest.raises(AstNotImplementedError, match="chained comparison"):
-        ChainedCompareRewriter("cpp").visit(tree)
+        _transpile(
+            [Path("test.py")],
+            [source],
+            settings,
+            _suppress_exceptions=None,
+        )
 
 
 def test_operands_are_not_shared():

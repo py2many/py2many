@@ -33,7 +33,7 @@ def add_imports(node):
 def is_pure_builtin(node: ast.Call) -> bool:
     name = get_id(node.func)
     scopes = getattr(node, "scopes", None)
-    is_redefined = scopes and scopes.find(name)
+    is_redefined = scopes and (scopes.find(name) or scopes.find_import(name))
     return name in PURE_BUILTINS and not is_redefined
 
 

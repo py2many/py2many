@@ -100,10 +100,10 @@ def _transpile(
         WithToBlockTransformer(language),
         IgnoredAssignRewriter(language),
         DropClassGetItemRewriter(),
-        ChainedCompareRewriter(language),
     ]
     # Language independent rewriters that run after type inference
     generic_post_rewriters = [
+        ChainedCompareRewriter(language),
         PrintBoolRewriter(language),
         StrStrRewriter(language),
         UnpackScopeRewriter(language),
