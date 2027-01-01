@@ -719,11 +719,14 @@ class TestCodeGenerator:
         (srcdir / "bad.py").write_text('print("broken")\n')
         outdir = tmp_path / "out"
 
-        monkeypatch.setattr(
-            py2many.cli,
-            "_transpile",
-            Mock(return_value=(["ok content", "FAILED"], [Path("good.py")])),
-        )
+        def fake_transpile(filenames, sources, settings, *args, **kwargs):
+            outputs = [
+                "ok content" if Path(filename).name == "good.py" else "FAILED"
+                for filename in filenames
+            ]
+            return outputs, [Path("good.py")]
+
+        monkeypatch.setattr(py2many.cli, "_transpile", fake_transpile)
         formatter = Mock(return_value=True)
         monkeypatch.setattr(py2many.cli, "_format_one", formatter)
 

@@ -266,7 +266,10 @@ class CLikeTranspiler(CommonCLikeTranspiler):
 
     def visit_BoolOp(self, node) -> str:
         op = self.visit(node.op)
-        return "(" + f" {op} ".join(self.visit(v) for v in node.values) + ")"
+        ret = f" {op} ".join(self.visit(v) for v in node.values)
+        # ChainedCompareRewriter marks rewritten chains with `parenthesize`;
+        # CLikeTranspiler.visit() adds that outer pair. Avoid doubling it.
+        return ret if getattr(node, "parenthesize", False) else f"({ret})"
 
     def _visit_compare_pair(self, left_node, op_node, right_node) -> str:
         left_type = self._typename_from_annotation(left_node)

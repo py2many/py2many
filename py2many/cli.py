@@ -427,7 +427,7 @@ def _process_dir(
     successful = []
     failures = []
     input_paths = []
-    for path in source.rglob("*.py"):
+    for path in sorted(source.rglob("*.py")):
         if path.suffix != ".py":
             continue
         if path.parent.name == "__pycache__":

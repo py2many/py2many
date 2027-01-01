@@ -211,7 +211,7 @@ def test_dependent_type_refinement_and_arrow_lambda(tmp_path):
         """,
     )
     code = blood_file.read_text()
-    assert "pub type Uid = i32 where 0 < self && self < 1000" in code
+    assert "pub type Uid = i32 where (0 < self && self < 1000)" in code
     assert "pub type SmallUid = i32 where (self > 0 && self < 100)" in code
 
     if HAS_BLOOD:
