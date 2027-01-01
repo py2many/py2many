@@ -8,5 +8,5 @@ version = "0.1.0"
 [tasks]
 
 [dependencies]
-mojo = "==1.0.0"
+mojo = "==1.3.0"
 modular = ">=26.5.0,<27"
