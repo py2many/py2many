@@ -191,7 +191,7 @@ jobs:
             Windows-*) v_asset="v_windows.zip" ;;
             *) echo "Unsupported V release target: ${RUNNER_OS}-${RUNNER_ARCH}" >&2; exit 1 ;;
           esac
-          curl -fsSL -o "$RUNNER_TEMP/v.zip" "https://github.com/vlang/v/releases/download/0.5.1/${v_asset}"
+          curl -fsSL -o "$RUNNER_TEMP/v.zip" "https://github.com/vlang/v/releases/download/0.5.3/${v_asset}"
           unzip -q "$RUNNER_TEMP/v.zip" -d "$RUNNER_TEMP"
           v_bin="$RUNNER_TEMP/v/v"
           if [ "$RUNNER_OS" = "Windows" ]; then

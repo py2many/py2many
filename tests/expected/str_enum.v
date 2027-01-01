@@ -7,11 +7,7 @@ struct Colors_t {
 	blue  string
 }
 
-const colors = Colors_t{
-	red:   'red'
-	green: 'green'
-	blue:  'blue'
-}
+const colors = Colors_t{ red: 'red', green: 'green', blue: 'blue' }
 
 fn show() {
 	color_map := {

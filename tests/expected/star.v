@@ -17,8 +17,7 @@ fn main_func() {
 	numbers := [int(1), 2, 3]
 	println((sum_all(...numbers.map(int(it)))).str())
 	others := [int(4), 5]
-	all_nums := arrays.concat(arrays.concat(arrays.concat([int(0)], ...numbers.map(int(it))),
-		...others.map(int(it))), ...[int(6)])
+	all_nums := arrays.concat(arrays.concat(arrays.concat([int(0)], ...numbers.map(int(it))), ...others.map(int(it))), ...[int(6)])
 	println(all_nums.str())
 	data := [int(10), 20, 30, 40, 50]
 	mut a := 0
