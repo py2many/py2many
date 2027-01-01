@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 
-# Build/run a single generated .lean file through `lake build`.
+# Type-check/run a single generated .lean file through Lake.
 #
-# Lean's verification flow: if `lake build` succeeds the file type-checks, which
-# means its pre/post-conditions and invariants (#805) hold -- the equivalent of
+# Lean's verification flow: if the file type-checks, its pre/post-conditions and
+# invariants (#805) hold -- the equivalent of
 # `py2many --smt file.py | z3 -smt2 -in` reporting no counter-example.
 #
 # `lean` and `lake` come from the `http:lean` mise tool (MISE_ENV=lean), so this
@@ -56,13 +56,21 @@ cp "$TEST_FILE" "$WORK/Main.lean"
 cd "$WORK"
 
 # Build noise goes to stderr so stdout carries only the program's own output.
+# "build" mode is verify-only: type-check the module without linking an
+# executable, since proof-only modules need not define `main` (an executable
+# target would fail with `undefined symbol: main`).
+if [ "$MODE" = "build" ]; then
+    if ! lake env lean Main.lean 1>&2; then
+        echo "Build failed" >&2
+        exit 1
+    fi
+    exit 0
+fi
+
+# "run" mode builds an executable and executes it directly so its exit code
+# isn't conflated with lake's.
 if ! lake build 1>&2; then
     echo "Build failed" >&2
     exit 1
 fi
-
-# "build" mode is verify-only (a successful build is the proof). "run" also
-# executes the binary directly so its exit code isn't conflated with lake's.
-if [ "$MODE" = "run" ]; then
-    ./.lake/build/bin/verify "${PROG_ARGS[@]}"
-fi
+./.lake/build/bin/verify "${PROG_ARGS[@]}"
