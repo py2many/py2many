@@ -43,7 +43,9 @@ mkdir -p "$WORK/src"
 cp "$TEST_FILE" "$WORK/src/main.blood"
 
 # Compiler output goes to stderr so stdout carries only the program's output.
-if ! (cd "$WORK" && blood build main.main -o "$WORK/$BIN_NAME") 1>&2; then
+# Run `blood check` first so every definition in the module (even helpers not
+# reachable from `main`) is typechecked, then build the executable.
+if ! (cd "$WORK" && blood check && blood build main.main -o "$WORK/$BIN_NAME") 1>&2; then
     echo "Build failed" >&2
     exit 1
 fi
