@@ -1,5 +1,4 @@
 import argparse
-import ast as stdlib_ast
 import os
 import sys
 import tempfile
@@ -64,21 +63,6 @@ def core_transformers(tree, trees, args):
     return tree, infer_meta
 
 
-def _parse_source(source: str):
-    """Parse Python source with the spy-ast dialect parser, falling back to
-    CPython's parser for valid Python syntax the dialect parser does not yet
-    accept (for example imaginary literals). Both parsers produce stdlib AST
-    nodes, so downstream visitors are unaffected.
-    """
-    try:
-        return ast.parse(source)
-    except SyntaxError as dialect_error:
-        try:
-            return stdlib_ast.parse(source)
-        except SyntaxError:
-            raise dialect_error
-
-
 def _transpile(
     filenames: List[Path],
     sources: List[str],
@@ -100,7 +84,7 @@ def _transpile(
     post_rewriters = settings.post_rewriters
     tree_list = []
     for filename, source in zip(filenames, sources):
-        tree = _parse_source(source)
+        tree = ast.parse(source)
         tree.__file__ = filename
         tree_list.append(tree)
     trees = toposort(tree_list)
